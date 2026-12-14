@@ -1050,7 +1050,7 @@
           </defs>
         </svg>
 
-        <h1 class="title-heading">SUNSET COVE</h1>
+        <h1 class="title-heading">SUNSET SIMULATOR</h1>
         <p class="title-sub">A quiet island shore to wander, and watch the sky turn to stars.</p>
 
         <button id="enter-btn" class="enter-btn" type="button">Click to Begin</button>
@@ -2089,6 +2089,9 @@
         uFogColor: { value: new THREE.Color('#ea9f79') },
         uFogDensity: { value: 0.0049 },
         uSunDir: { value: new THREE.Vector3(0, 0.3, -1).normalize() },
+        uMoonDir: { value: new THREE.Vector3(0, 0.3, 1).normalize() },
+        uMoonColor: { value: new THREE.Color('#c8dcff') },
+        uMoonStrength: { value: 0.15 },
       };
 
       function buildOcean() {
@@ -2181,6 +2184,9 @@
               uniform vec3 uFogColor;
               uniform float uFogDensity;
               uniform vec3 uSunDir;
+              uniform vec3 uMoonDir;
+              uniform vec3 uMoonColor;
+              uniform float uMoonStrength;
 
               varying vec3 vWorldPos;
               varying vec3 vWaveNormal;
@@ -2245,6 +2251,17 @@
                 float wideSheen = pow(sunSpec, 14.0) * 0.28;
                 baseCol += uSpecColor * (coreGlint + ribbonGlint + wideSheen) * sunVis;
 
+                // Cool silver-pearl moonlight reflection path across opposite ocean waves
+                vec3 moonD = normalize(uMoonDir);
+                vec3 moonRefl = reflect(-moonD, n);
+                float moonSpec = max(0.0, dot(viewDir, moonRefl));
+                float moonVis = smoothstep(-0.04, 0.10, moonD.y) * uMoonStrength;
+                float moonCore = pow(moonSpec, 84.0) * 0.95;
+                float moonShimmer = 0.5 + 0.5 * sin(vWorldPos.z * 1.12 + uTime * 2.15 + sin(vWorldPos.x * 0.48) * 2.0);
+                float moonRibbon = smoothstep(0.925, 0.992, moonSpec) * moonShimmer * 0.62;
+                float moonSheen = pow(moonSpec, 16.0) * 0.20;
+                baseCol += uMoonColor * (moonCore + moonRibbon + moonSheen) * moonVis;
+
                 // Animated white/coral shoreline foam pulse + secondary receding surf lace
                 float organic = sin(vWorldPos.x * 0.55 + vWorldPos.z * 0.48) * 0.65 + cos(vWorldPos.x * 1.1 - vWorldPos.z * 0.9) * 0.35;
                 float wavePulse = sin(uTime * 1.42 - waterDepth * 4.2 + organic * 1.6);
@@ -2289,6 +2306,9 @@
         uBelow: { value: new THREE.Color('#e89464') },
         uSunHalo: { value: new THREE.Color('#ffae68') },
         uSunDir: { value: new THREE.Vector3(0, 0.3, -1).normalize() },
+        uMoonDir: { value: new THREE.Vector3(0, 0.3, 1).normalize() },
+        uMoonHalo: { value: new THREE.Color('#9dbbff') },
+        uMoonStrength: { value: 0.15 },
       };
 
       const skyDome = new THREE.Mesh(
@@ -2313,6 +2333,9 @@
               uniform vec3 uBelow;
               uniform vec3 uSunHalo;
               uniform vec3 uSunDir;
+              uniform vec3 uMoonDir;
+              uniform vec3 uMoonHalo;
+              uniform float uMoonStrength;
               varying vec3 vWorldDir;
 
               void main() {
@@ -2339,6 +2362,14 @@
                 float tightHalo = pow(sunAlign, 26.0) * 0.42;
                 float horizonBand = exp(-abs(y) * 11.0) * (0.14 + 0.22 * pow(sunAlign, 2.0));
                 col += uSunHalo * (broadHalo + tightHalo + horizonBand) * sunPresence;
+
+                // Cool silver-lavender atmospheric corona around the opposite-sky Moon
+                vec3 moonD = normalize(uMoonDir);
+                float moonAlign = max(0.0, dot(dir, moonD));
+                float moonPresence = smoothstep(-0.04, 0.10, moonD.y) * uMoonStrength;
+                float moonBroad = pow(moonAlign, 6.0) * 0.22;
+                float moonTight = pow(moonAlign, 34.0) * 0.32;
+                col += uMoonHalo * (moonBroad + moonTight) * moonPresence;
 
                 gl_FragColor = vec4(col, 1.0);
                 #include <tonemapping_fragment>
@@ -2456,39 +2487,138 @@
 
       buildStarfield();
 
-      // Stylized Crescent Moon (rises opposite the sun in twilight)
-      const moonMat = trackMat(
-        new THREE.MeshBasicMaterial({
-          color: new THREE.Color('#fff2d9').multiplyScalar(1.2),
+      // Stylized Cel-Shaded Moon (exact sun-matched angular size, opposite sky arc, visible before dusk)
+      const CELESTIAL_DISC_RADIUS = 15.5;
+      const moonUniforms = {
+        uMoonColor: { value: new THREE.Color('#f4f4ff') },
+        uCraterColor: { value: new THREE.Color('#aebce0') },
+        uShadowColor: { value: new THREE.Color('#7889bd') },
+        uOpacity: { value: 0.5 },
+        uGlowBoost: { value: 1.0 },
+      };
+
+      const moonGroup = new THREE.Group();
+      const moonCoreMat = trackMat(
+        new THREE.ShaderMaterial({
+          uniforms: moonUniforms,
           transparent: true,
-          opacity: 0,
           fog: false,
           depthWrite: false,
-          side: THREE.DoubleSide,
+          side: THREE.FrontSide,
+          vertexShader: `
+            varying vec2 vUv;
+            void main() {
+              vUv = uv;
+              gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+            }
+          `,
+          fragmentShader: `
+            uniform vec3 uMoonColor;
+            uniform vec3 uCraterColor;
+            uniform vec3 uShadowColor;
+            uniform float uOpacity;
+            uniform float uGlowBoost;
+            varying vec2 vUv;
+
+            // Stylized smooth circular maria basin helper
+            float mareBlob(vec2 p, vec2 c, vec2 rad, float angle) {
+              vec2 d = p - c;
+              float ca = cos(angle), sa = sin(angle);
+              vec2 r = vec2(ca * d.x - sa * d.y, sa * d.x + ca * d.y) / rad;
+              float wobble = 0.08 * sin(atan(r.y, r.x) * 3.0 + c.x * 9.0);
+              return 1.0 - smoothstep(0.62, 1.05, length(r) + wobble);
+            }
+
+            void main() {
+              vec2 p = (vUv - 0.5) * 2.0;
+              float r = length(p);
+              if (r > 1.0) discard;
+
+              // Synthetic sphere normal for soft illustrated terminator & limb rim
+              float z = sqrt(max(0.0, 1.0 - dot(p, p)));
+              vec3 n = vec3(p.x, p.y, z);
+
+              // Painterly cel-softened lunar maria (craters & seas)
+              float m1 = mareBlob(p, vec2(-0.26, 0.24), vec2(0.36, 0.26), 0.35);
+              float m2 = mareBlob(p, vec2(0.22, 0.16), vec2(0.28, 0.24), -0.4);
+              float m3 = mareBlob(p, vec2(0.08, -0.22), vec2(0.34, 0.22), 0.25);
+              float m4 = mareBlob(p, vec2(-0.38, -0.18), vec2(0.20, 0.18), -0.6);
+              float m5 = mareBlob(p, vec2(0.34, -0.34), vec2(0.16, 0.14), 0.5);
+              float m6 = mareBlob(p, vec2(-0.04, 0.44), vec2(0.22, 0.15), -0.2);
+              float mariaMask = clamp(m1 * 0.85 + m2 * 0.78 + m3 * 0.72 + m4 * 0.65 + m5 * 0.55 + m6 * 0.5, 0.0, 1.0);
+              float celMaria = smoothstep(0.16, 0.68, mariaMask);
+
+              // Subtle crater ring rim accent
+              float craterDot = mareBlob(p, vec2(0.18, -0.44), vec2(0.09, 0.09), 0.0);
+
+              vec3 col = mix(uMoonColor, uCraterColor, celMaria * 0.58 + craterDot * 0.22);
+
+              // Soft illustrated crescent-side shadow for 3D celestial volume while keeping full disc clear
+              vec3 keyDir = normalize(vec3(-0.34, 0.24, 0.91));
+              float ndl = dot(n, keyDir);
+              float shadeBand = 1.0 - smoothstep(-0.18, 0.62, ndl);
+              col = mix(col, uShadowColor, shadeBand * 0.34);
+
+              // Delicate pearlescent limb glow & razor-sharp anti-aliased edge
+              float rimGlow = smoothstep(0.72, 0.97, r) * (0.16 + 0.14 * max(0.0, ndl));
+              col += uMoonColor * rimGlow;
+              col *= uGlowBoost;
+
+              float edgeAlpha = 1.0 - smoothstep(0.965, 1.0, r);
+              gl_FragColor = vec4(col, edgeAlpha * uOpacity);
+              #include <tonemapping_fragment>
+              #include <colorspace_fragment>
+            }
+          `,
         })
       );
 
-      function buildCrescentMoon() {
-        const shape = new THREE.Shape();
-        shape.absarc(0, 0, 7.5, -Math.PI * 0.42, Math.PI * 0.42, false);
-        shape.absarc(2.8, 0, 6.2, Math.PI * 0.35, -Math.PI * 0.35, true);
-        const geo = trackGeo(new THREE.ShapeGeometry(shape, 28));
-        const moon = new THREE.Mesh(geo, moonMat);
-        moon.position.set(85, 78, 175);
-        moon.lookAt(0, 0, 0);
-        scene.add(moon);
-        return moon;
+      const moonCore = new THREE.Mesh(
+        trackGeo(new THREE.CircleGeometry(CELESTIAL_DISC_RADIUS, 56)),
+        moonCoreMat
+      );
+      moonCore.renderOrder = 1;
+      moonGroup.add(moonCore);
+
+      // Soft concentric lunar halo rings mirroring the sun's illustrated aesthetic
+      const moonRings = [];
+      const moonRingSpecs = [
+        { inner: 15.2, outer: 23.5, opacity: 0.24 },
+        { inner: 23.2, outer: 35.0, opacity: 0.12 },
+        { inner: 34.5, outer: 49.0, opacity: 0.055 },
+      ];
+      for (const spec of moonRingSpecs) {
+        const ringMat = trackMat(
+          new THREE.MeshBasicMaterial({
+            color: 0xaec8ff,
+            transparent: true,
+            opacity: spec.opacity * 0.25,
+            fog: false,
+            depthWrite: false,
+            side: THREE.DoubleSide,
+          })
+        );
+        const ring = new THREE.Mesh(
+          trackGeo(new THREE.RingGeometry(spec.inner, spec.outer, 64)),
+          ringMat
+        );
+        ring.userData.baseOpacity = spec.opacity;
+        ring.renderOrder = 0;
+        moonGroup.add(ring);
+        moonRings.push(ring);
       }
+      scene.add(moonGroup);
 
-      const crescentMoon = buildCrescentMoon();
-
-      // Layered Stylized 3D Clouds Lit Warmly on Their Undersides by the Setting Sun
+      // Layered Stylized 3D Clouds Lit Warmly by Setting Sun & Softly Silver-Lined by Rising Moon
       const cloudUniforms = {
         uTopColor: { value: new THREE.Color('#e3a6a8') },
         uBottomColor: { value: new THREE.Color('#ffc98a') },
         uSunHalo: { value: new THREE.Color('#ffae68') },
         uFogColor: { value: new THREE.Color('#ea9f79') },
         uSunDir: { value: new THREE.Vector3(0, 0.3, -1).normalize() },
+        uMoonDir: { value: new THREE.Vector3(0, 0.3, 1).normalize() },
+        uMoonHalo: { value: new THREE.Color('#a4c0ff') },
+        uMoonStrength: { value: 0.15 },
       };
 
       const cloudMat = trackMat(
@@ -2511,6 +2641,9 @@
             uniform vec3 uSunHalo;
             uniform vec3 uFogColor;
             uniform vec3 uSunDir;
+            uniform vec3 uMoonDir;
+            uniform vec3 uMoonHalo;
+            uniform float uMoonStrength;
             varying vec3 vNormal;
             varying vec3 vWorldPos;
             void main() {
@@ -2525,6 +2658,12 @@
               vec3 viewDir = normalize(vWorldPos - cameraPosition);
               float forwardGlow = pow(max(0.0, dot(viewDir, sunD)), 4.0) * (0.45 + 0.55 * underside);
               col += uSunHalo * forwardGlow * 0.42;
+
+              // Delicate cool silver-lavender lunar rim on clouds near the rising moon
+              vec3 moonD = normalize(uMoonDir);
+              float moonForward = pow(max(0.0, dot(viewDir, moonD)), 5.0) * (0.4 + 0.6 * max(0.0, dot(n, moonD)));
+              float moonLift = max(0.0, dot(n, moonD)) * 0.14;
+              col += uMoonHalo * (moonForward * 0.36 + moonLift) * uMoonStrength;
 
               float dist = length(vWorldPos.xz);
               float haze = smoothstep(145.0, 265.0, dist);
@@ -2699,6 +2838,12 @@
       const fillLight = new THREE.DirectionalLight(0xffd5bd, 0.76);
       fillLight.position.set(26, 36, 44);
       scene.add(fillLight);
+
+      // Cool silver-lavender directional moonlight (takes over secondary illumination in dusk/twilight without harsh shadows)
+      const moonLight = new THREE.DirectionalLight(0xb2cbff, 0.08);
+      moonLight.castShadow = false;
+      moonLight.position.set(0, 22, 64);
+      scene.add(moonLight);
 
       const ambientLight = new THREE.AmbientLight(0xffdcc4, 0.42);
       scene.add(ambientLight);
@@ -6248,6 +6393,15 @@
       const _right = new THREE.Vector3();
       const _move = new THREE.Vector3();
       const _sunDir = new THREE.Vector3();
+      const _moonDir = new THREE.Vector3();
+      const _moonWarmCore = new THREE.Color('#fff1e6');
+      const _moonCoolCore = new THREE.Color('#f4f7ff');
+      const _moonWarmCrater = new THREE.Color('#ccb8c6');
+      const _moonCoolCrater = new THREE.Color('#a4b6de');
+      const _moonWarmHalo = new THREE.Color('#d2c0e8');
+      const _moonCoolHalo = new THREE.Color('#9cbcff');
+      const _moonLightWarm = new THREE.Color('#c8d4f4');
+      const _moonLightCool = new THREE.Color('#9dbbff');
       const _emberDummy = new THREE.Object3D();
       const _camRight = new THREE.Vector3();
 
@@ -6303,6 +6457,19 @@
           )
           .normalize();
 
+        // Compute Moon direction vector: exact 180° opposite azimuth & sun-coupled rising arc
+        // Visible above the opposite ridge already in Golden Hour (+14°), rising smoothly to +40° by Twilight
+        const moonElevDeg = 32.5 - curPalette.sunElevDeg;
+        const moonElevRad = THREE.MathUtils.degToRad(moonElevDeg);
+        const moonAzimRad = azimRad + Math.PI;
+        _moonDir
+          .set(
+            Math.sin(moonAzimRad) * Math.cos(moonElevRad),
+            Math.sin(moonElevRad),
+            -Math.cos(moonAzimRad) * Math.cos(moonElevRad)
+          )
+          .normalize();
+
         // Keep sky dome centered horizontally on camera so horizon stays perfectly level 360°
         skyDome.position.set(camera.position.x, 0, camera.position.z);
 
@@ -6325,20 +6492,49 @@
             ring.userData.baseOpacity * sunVisibility * (0.9 + 0.1 * Math.sin(elapsed * 1.1 + idx));
         }
 
-        // Sky dome uniforms
+        // Position stylized Moon at exact opposite sky distance (390m) & matching disc scale (1.65)
+        moonGroup.position.copy(_moonDir).multiplyScalar(390);
+        moonGroup.position.x += camera.position.x;
+        moonGroup.position.z += camera.position.z;
+        moonGroup.lookAt(camera.position);
+        const moonPulse = 1.0 + Math.sin(elapsed * 0.72 + 1.4) * 0.012;
+        moonGroup.scale.setScalar(1.65 * moonPulse);
+
+        // Smooth lunar clarity & cool glow ramp: already clearly visible in Golden Hour -> radiant in Dusk/Twilight
+        const duskMix = smoothstepJS(0.12, 0.86, state.timeOfDay);
+        const moonStrength = THREE.MathUtils.lerp(0.18, 1.0, duskMix);
+        const moonDiscOpacity = THREE.MathUtils.lerp(0.48, 0.99, smoothstepJS(0.0, 0.74, state.timeOfDay));
+        const moonGlowBoost = THREE.MathUtils.lerp(0.96, 1.32, duskMix);
+
+        moonUniforms.uMoonColor.value.lerpColors(_moonWarmCore, _moonCoolCore, duskMix);
+        moonUniforms.uCraterColor.value.lerpColors(_moonWarmCrater, _moonCoolCrater, duskMix);
+        moonUniforms.uOpacity.value = moonDiscOpacity;
+        moonUniforms.uGlowBoost.value = moonGlowBoost;
+
+        for (let idx = 0; idx < moonRings.length; idx++) {
+          const ring = moonRings[idx];
+          ring.material.color.lerpColors(_moonWarmHalo, _moonCoolHalo, duskMix);
+          ring.material.opacity =
+            ring.userData.baseOpacity *
+            THREE.MathUtils.lerp(0.14, 1.0, duskMix) *
+            (0.92 + 0.08 * Math.sin(elapsed * 0.95 + idx * 1.1));
+        }
+
+        // Sky dome uniforms (sun glow + opposite lunar atmospheric corona)
         skyUniforms.uZenith.value.copy(curPalette.zenith);
         skyUniforms.uMid.value.copy(curPalette.mid);
         skyUniforms.uHorizon.value.copy(curPalette.horizon);
         skyUniforms.uBelow.value.copy(curPalette.below);
         skyUniforms.uSunHalo.value.copy(curPalette.sunHalo);
         skyUniforms.uSunDir.value.copy(_sunDir);
+        skyUniforms.uMoonDir.value.copy(_moonDir);
+        skyUniforms.uMoonHalo.value.lerpColors(_moonWarmHalo, _moonCoolHalo, duskMix);
+        skyUniforms.uMoonStrength.value = moonStrength;
 
-        // Stars & Crescent Moon fade in as twilight arrives
+        // Stars fade in smoothly as twilight arrives
         const starAlpha = smoothstepJS(0.46, 0.88, state.timeOfDay);
         starUniforms.uTime.value = elapsed;
         starUniforms.uOpacity.value = starAlpha;
-        moonMat.opacity = starAlpha * 0.92;
-        crescentMoon.position.y = 58 + starAlpha * 32;
 
         // Fog
         scene.fog.color.copy(curPalette.fog);
@@ -6353,6 +6549,11 @@
         fillLight.color.copy(curPalette.fillLight);
         fillLight.intensity = curPalette.fillIntensity;
 
+        // Soft cool directional moonlight taking over secondary illumination as sunset fades
+        moonLight.position.copy(_moonDir).multiplyScalar(68);
+        moonLight.color.lerpColors(_moonLightWarm, _moonLightCool, duskMix);
+        moonLight.intensity = THREE.MathUtils.lerp(0.06, 0.82, smoothstepJS(0.18, 0.96, state.timeOfDay));
+
         ambientLight.color.copy(curPalette.ambientLight);
         ambientLight.intensity = curPalette.ambientIntensity;
 
@@ -6365,7 +6566,7 @@
         rimUniforms.uRimStrength.value = curPalette.rimStrength;
         rimUniforms.uSunDir.value.copy(_sunDir);
 
-        // Ocean shader uniforms
+        // Ocean shader uniforms (sunset sun-glint + opposite silver moonlight path)
         oceanUniforms.uTime.value = elapsed;
         oceanUniforms.uShallowColor.value.copy(curPalette.oceanShallow);
         oceanUniforms.uDeepColor.value.copy(curPalette.oceanDeep);
@@ -6375,13 +6576,19 @@
         oceanUniforms.uFogColor.value.copy(curPalette.fog);
         oceanUniforms.uFogDensity.value = curPalette.fogDensity;
         oceanUniforms.uSunDir.value.copy(_sunDir);
+        oceanUniforms.uMoonDir.value.copy(_moonDir);
+        oceanUniforms.uMoonColor.value.lerpColors(_moonWarmCore, _moonCoolHalo, 0.42 + duskMix * 0.35);
+        oceanUniforms.uMoonStrength.value = THREE.MathUtils.lerp(0.14, 1.0, duskMix);
 
-        // Cloud uniforms (warm underside illumination) & gentle drift
+        // Cloud uniforms (warm sunset underside + delicate lunar silver lining) & gentle drift
         cloudUniforms.uTopColor.value.copy(curPalette.cloudTop);
         cloudUniforms.uBottomColor.value.copy(curPalette.cloudBottom);
         cloudUniforms.uSunHalo.value.copy(curPalette.sunHalo);
         cloudUniforms.uFogColor.value.copy(curPalette.fog);
         cloudUniforms.uSunDir.value.copy(_sunDir);
+        cloudUniforms.uMoonDir.value.copy(_moonDir);
+        cloudUniforms.uMoonHalo.value.lerpColors(_moonWarmHalo, _moonCoolHalo, duskMix);
+        cloudUniforms.uMoonStrength.value = moonStrength;
 
         // Subtle bloom modulated gently by sunset mood and fire stoking
         if (bloomPass) {
