@@ -982,11 +982,195 @@
         }
       }
 
+      /* Boombox Synthwave Radio HUD Pill & Collapsible Mini Player */
+      #boombox-pill {
+        position: fixed;
+        top: 64px;
+        left: 22px;
+        z-index: 26;
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        max-width: 310px;
+        padding: 8px 12px;
+        border-radius: 14px;
+        background: rgba(18, 15, 32, 0.84);
+        border: 1px solid rgba(196, 140, 255, 0.34);
+        box-shadow: inset 0 1px 0 rgba(255, 224, 255, 0.14), 0 8px 20px rgba(10, 8, 22, 0.34);
+        color: #f6eaff;
+        font-size: 0.78rem;
+        pointer-events: none;
+        opacity: 0;
+        transform: translateY(-6px);
+        transition: opacity 0.25s ease, transform 0.25s ease;
+      }
+      #boombox-pill.visible {
+        opacity: 1;
+        transform: translateY(0);
+        pointer-events: auto;
+      }
+      .boombox-row {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+      .boombox-eq-icon {
+        display: inline-flex;
+        align-items: flex-end;
+        gap: 2px;
+        height: 12px;
+        width: 14px;
+        flex-shrink: 0;
+      }
+      .boombox-eq-icon span {
+        display: block;
+        width: 3px;
+        border-radius: 2px;
+        background: linear-gradient(180deg, #5ce8ff 0%, #e06cff 100%);
+        animation: boomboxEqBounce 0.9s ease-in-out infinite alternate;
+      }
+      .boombox-eq-icon span:nth-child(1) { height: 55%; animation-delay: 0s; }
+      .boombox-eq-icon span:nth-child(2) { height: 100%; animation-delay: 0.22s; }
+      .boombox-eq-icon span:nth-child(3) { height: 70%; animation-delay: 0.44s; }
+      @keyframes boomboxEqBounce {
+        from { transform: scaleY(0.35); transform-origin: bottom; }
+        to { transform: scaleY(1); transform-origin: bottom; }
+      }
+      .boombox-meta {
+        display: flex;
+        flex-direction: column;
+        line-height: 1.2;
+        min-width: 0;
+      }
+      .boombox-title {
+        font-weight: 600;
+        color: #fff2ff;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .boombox-sub {
+        font-size: 0.7rem;
+        color: rgba(212, 194, 245, 0.78);
+      }
+      .boombox-actions {
+        display: flex;
+        align-items: center;
+        gap: 5px;
+        margin-left: auto;
+      }
+      .boombox-mini-btn {
+        appearance: none;
+        border: 1px solid rgba(206, 168, 255, 0.26);
+        background: rgba(255, 255, 255, 0.06);
+        color: #f4e6ff;
+        font-family: inherit;
+        font-size: 0.7rem;
+        font-weight: 500;
+        padding: 4px 8px;
+        border-radius: 999px;
+        cursor: pointer;
+        touch-action: manipulation;
+        transition: background 0.16s ease, border-color 0.16s ease;
+      }
+      .boombox-mini-btn:hover {
+        background: rgba(206, 152, 255, 0.2);
+        border-color: rgba(216, 166, 255, 0.5);
+      }
+      .boombox-fallback {
+        display: none;
+        padding-top: 6px;
+        border-top: 1px solid rgba(206, 168, 255, 0.16);
+        font-size: 0.72rem;
+        line-height: 1.35;
+        color: rgba(242, 224, 255, 0.86);
+      }
+      .boombox-fallback.visible {
+        display: block;
+      }
+      .boombox-fallback a {
+        color: #7ee8ff;
+        text-decoration: underline;
+        font-weight: 500;
+      }
+
+      /* In-viewport YouTube iframe host (hidden cleanly when collapsed without throttling audio) */
+      #boombox-player-host {
+        position: fixed;
+        top: 128px;
+        left: 22px;
+        width: 264px;
+        border-radius: 12px;
+        overflow: hidden;
+        background: rgba(14, 12, 24, 0.94);
+        border: 1px solid rgba(196, 140, 255, 0.32);
+        box-shadow: 0 12px 28px rgba(8, 6, 18, 0.5);
+        z-index: 1;
+        opacity: 0.001;
+        pointer-events: none;
+        transition: opacity 0.2s ease;
+      }
+      #boombox-player-host.expanded {
+        z-index: 36;
+        opacity: 1;
+        pointer-events: auto;
+      }
+      .boombox-player-bar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 6px 10px;
+        font-size: 0.72rem;
+        color: #e8d8ff;
+        background: rgba(28, 22, 48, 0.9);
+        border-bottom: 1px solid rgba(196, 140, 255, 0.18);
+      }
+      .boombox-player-bar a {
+        color: #7ee8ff;
+        text-decoration: none;
+        font-weight: 500;
+      }
+      .boombox-player-bar a:hover {
+        text-decoration: underline;
+      }
+      #boombox-iframe-slot {
+        width: 264px;
+        height: 148px;
+        background: #0c0a14;
+      }
+      #boombox-iframe-slot iframe {
+        width: 100%;
+        height: 100%;
+        border: 0;
+        display: block;
+      }
+
+      @media (max-width: 720px) {
+        #boombox-pill {
+          top: 56px;
+          left: 12px;
+          right: 12px;
+          max-width: none;
+        }
+        #boombox-player-host {
+          top: 124px;
+          left: 12px;
+          width: 248px;
+        }
+        #boombox-iframe-slot {
+          width: 248px;
+          height: 140px;
+        }
+      }
+
       @media (prefers-reduced-motion: reduce) {
         *,
         *::before,
         *::after {
           transition-duration: 0.05s !important;
+        }
+        .boombox-eq-icon span {
+          animation: none !important;
         }
       }
     </style>
@@ -1092,6 +1276,32 @@
 
       <div id="reticle" aria-hidden="true"></div>
 
+      <div id="boombox-pill" class="hud-fade" role="status" aria-live="polite">
+        <div class="boombox-row">
+          <span class="boombox-eq-icon" aria-hidden="true"><span></span><span></span><span></span></span>
+          <div class="boombox-meta">
+            <span class="boombox-title">Synthwave Radio</span>
+            <span id="boombox-status-sub" class="boombox-sub">Lofi Girl &middot; Live</span>
+          </div>
+          <div class="boombox-actions">
+            <button id="boombox-player-btn" class="boombox-mini-btn" type="button" title="Show or hide YouTube player">Player</button>
+            <button id="boombox-off-btn" class="boombox-mini-btn" type="button" title="Turn boombox off (E)">Off</button>
+          </div>
+        </div>
+        <div id="boombox-fallback" class="boombox-fallback">
+          Stream restricted or awaiting play in this preview. Tap <strong>Player</strong> or
+          <a href="https://www.youtube.com/watch?v=4xDzrJKXOOY" target="_blank" rel="noopener noreferrer">open Synthwave Radio on YouTube &nearr;</a>
+        </div>
+      </div>
+
+      <div id="boombox-player-host" aria-label="Lofi Girl Synthwave Radio Player">
+        <div class="boombox-player-bar">
+          <a href="https://www.youtube.com/watch?v=4xDzrJKXOOY" target="_blank" rel="noopener noreferrer">Lofi Girl &middot; Synthwave Radio &nearr;</a>
+          <button id="boombox-player-close" class="boombox-mini-btn" type="button">Hide</button>
+        </div>
+        <div id="boombox-iframe-slot"></div>
+      </div>
+
       <div id="look-tip">Click to skip a stone &amp; lock look &middot; or drag to look around</div>
 
       <div id="discovery-toast" aria-live="polite">
@@ -1127,6 +1337,7 @@
           <div class="mix-header">
             <span class="mix-title">Atmosphere &amp; Controls</span>
             <div class="mix-actions">
+              <button class="mix-chip-btn" id="mix-boombox-btn" type="button" title="Toggle Synthwave Radio boombox (E)"><span class="key-hint">E</span> <span id="mix-boombox-label">Boombox Off</span></button>
               <button class="mix-chip-btn" id="mix-mute-btn" type="button"><span class="key-hint">M</span> <span id="mix-mute-label">Sound On</span></button>
               <button class="mix-chip-btn" id="mix-speed-btn" type="button"><span class="key-hint">T</span> <span id="mix-speed-label">Speed 1&times;</span></button>
               <button class="mix-chip-btn" id="mix-reset-btn" type="button" title="Return to beach overlook (R)"><span class="key-hint">R</span> Reset View</button>
@@ -1155,9 +1366,9 @@
           <div class="ctrl-grid">
             <span class="ctrl-item"><span class="kbd">WASD</span>Walk</span>
             <span class="ctrl-item"><span class="kbd">Shift</span>Jog</span>
-            <span class="ctrl-item"><span class="kbd">Space</span>Hop</span>
+            <span class="ctrl-item"><span class="kbd">Space</span>Hop / Stoke (Seated)</span>
             <span class="ctrl-item"><span class="kbd">G / Click</span>Skip Stone</span>
-            <span class="ctrl-item"><span class="kbd">E</span>Action (Stoke / Inspect)</span>
+            <span class="ctrl-item"><span class="kbd">E</span>Boombox On/Off &middot; Action</span>
             <span class="ctrl-item"><span class="kbd">F</span>Sit / Stand</span>
             <span class="ctrl-item"><span class="kbd">1-4</span>Sky</span>
             <span class="ctrl-item"><span class="kbd">P</span>Photo Zen</span>
@@ -1324,9 +1535,19 @@
       const discoveryTextEl = document.getElementById('discovery-text');
       const mixMuteBtn = document.getElementById('mix-mute-btn');
       const mixMuteLabelEl = document.getElementById('mix-mute-label');
+      const mixBoomboxBtn = document.getElementById('mix-boombox-btn');
+      const mixBoomboxLabelEl = document.getElementById('mix-boombox-label');
       const mixSpeedBtn = document.getElementById('mix-speed-btn');
       const mixSpeedLabelEl = document.getElementById('mix-speed-label');
       const mixResetBtn = document.getElementById('mix-reset-btn');
+      const boomboxPillEl = document.getElementById('boombox-pill');
+      const boomboxStatusSubEl = document.getElementById('boombox-status-sub');
+      const boomboxPlayerBtn = document.getElementById('boombox-player-btn');
+      const boomboxOffBtn = document.getElementById('boombox-off-btn');
+      const boomboxFallbackEl = document.getElementById('boombox-fallback');
+      const boomboxPlayerHostEl = document.getElementById('boombox-player-host');
+      const boomboxPlayerCloseBtn = document.getElementById('boombox-player-close');
+      const boomboxIframeSlotEl = document.getElementById('boombox-iframe-slot');
       const sliderTimeEl = document.getElementById('slider-time');
       const sliderOceanEl = document.getElementById('slider-ocean');
       const sliderFireEl = document.getElementById('slider-fire');
@@ -3331,8 +3552,11 @@
         buildDriftwoodBench(0.25, -1.75, 0.08, 2.45, 1.2); // Primary hero bench
         buildDriftwoodBench(2.68, -3.15, -0.92, 2.15, 3.7); // Angled companion bench
 
-        // Handcrafted brass & glass camp lantern beside primary bench
+        // Handcrafted brass & glass camp lantern beside primary bench (left)
         buildCampLantern(-1.22, -1.9);
+
+        // Stylized retro 3D Synthwave Boombox nestled in the sand beside the bonfire chair (right)
+        buildBoombox(1.62, -1.72);
       }
 
       function buildDriftwoodBench(x, z, rotY, length, seed = 1.0) {
@@ -3441,6 +3665,273 @@
 
         g.add(base, collar, glow, cap, finial, handle, lanternLight);
         scene.add(g);
+      }
+
+      // Stylized 3D Retro Boombox sitting in the sand beside the bonfire chair
+      const BOOMBOX_POS = new THREE.Vector3(1.62, getTerrainHeight(1.62, -1.72), -1.72);
+      const boomboxVisuals = {
+        group: null,
+        light: null,
+        ledMat: null,
+        accentTrimMat: null,
+        woofers: [],
+        reels: [],
+        eqBars: [],
+        eqMats: [],
+        activeBlend: 0,
+      };
+
+      function buildBoombox(x, z) {
+        const y = getTerrainHeight(x, z);
+        BOOMBOX_POS.set(x, y, z);
+
+        const root = new THREE.Group();
+        root.position.set(x, y, z);
+        // Angle gently toward the bench/fire & nestle slightly into the beach sand
+        root.rotation.set(0.04, -0.36, -0.03);
+
+        // Soft radial contact shadow disc grounded cleanly on the sand
+        const shadowMat = trackMat(
+          new THREE.MeshBasicMaterial({
+            color: 0x161022,
+            transparent: true,
+            opacity: 0.34,
+            depthWrite: false,
+            polygonOffset: true,
+            polygonOffsetFactor: -1,
+            polygonOffsetUnits: -1,
+          })
+        );
+        const contactShadow = new THREE.Mesh(trackGeo(new THREE.CircleGeometry(0.46, 24)), shadowMat);
+        contactShadow.rotation.x = -Math.PI / 2;
+        contactShadow.position.set(0, 0.012, 0);
+        contactShadow.scale.set(1.18, 0.72, 1.0);
+        root.add(contactShadow);
+
+        // Materials (distinct roughness & metalness contrast: satin chassis, brushed chrome, dark grilles)
+        const bodyMat = createStylizedMaterial({
+          color: 0x2a273e,
+          roughness: 0.52,
+          metalness: 0.2,
+          rimFactor: 0.62,
+        });
+        const faceplateMat = createStylizedMaterial({
+          color: 0x484463,
+          roughness: 0.36,
+          metalness: 0.55,
+          rimFactor: 0.65,
+        });
+        const chromeMat = createStylizedMaterial({
+          color: 0xbec4de,
+          roughness: 0.24,
+          metalness: 0.85,
+          rimFactor: 0.7,
+        });
+        const grilleMat = createStylizedMaterial({
+          color: 0x181626,
+          roughness: 0.86,
+          metalness: 0.12,
+          rimFactor: 0.3,
+        });
+        const coneMat = createStylizedMaterial({
+          color: 0x2f2d45,
+          roughness: 0.68,
+          metalness: 0.28,
+          rimFactor: 0.42,
+        });
+        const rubberMat = createStylizedMaterial({
+          color: 0x1a1724,
+          roughness: 0.92,
+          metalness: 0.04,
+          rimFactor: 0.2,
+        });
+
+        // Rounded retro chassis via ExtrudeGeometry with bevels
+        const w = 0.66;
+        const h = 0.31;
+        const d = 0.19;
+        const r = 0.035;
+        const chassisShape = new THREE.Shape();
+        chassisShape.moveTo(-w * 0.5 + r, -h * 0.5);
+        chassisShape.lineTo(w * 0.5 - r, -h * 0.5);
+        chassisShape.quadraticCurveTo(w * 0.5, -h * 0.5, w * 0.5, -h * 0.5 + r);
+        chassisShape.lineTo(w * 0.5, h * 0.5 - r);
+        chassisShape.quadraticCurveTo(w * 0.5, h * 0.5, w * 0.5 - r, h * 0.5);
+        chassisShape.lineTo(-w * 0.5 + r, h * 0.5);
+        chassisShape.quadraticCurveTo(-w * 0.5, h * 0.5, -w * 0.5, h * 0.5 - r);
+        chassisShape.lineTo(-w * 0.5, -h * 0.5 + r);
+        chassisShape.quadraticCurveTo(-w * 0.5, -h * 0.5, -w * 0.5 + r, -h * 0.5);
+
+        const bodyGeo = trackGeo(
+          new THREE.ExtrudeGeometry(chassisShape, {
+            depth: d,
+            bevelEnabled: true,
+            bevelThickness: 0.016,
+            bevelSize: 0.014,
+            bevelSegments: 2,
+          })
+        );
+        bodyGeo.center();
+        const bodyMesh = new THREE.Mesh(bodyGeo, bodyMat);
+        bodyMesh.position.y = 0.185;
+        bodyMesh.castShadow = !isSoftwareGl;
+        bodyMesh.receiveShadow = true;
+        root.add(bodyMesh);
+
+        // Recessed front brushed faceplate
+        const faceMesh = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.62, 0.275, 0.018)), faceplateMat);
+        faceMesh.position.set(0, 0.185, d * 0.5 + 0.012);
+        faceMesh.receiveShadow = true;
+        root.add(faceMesh);
+
+        // 4 rubber feet resting in the sand
+        const footGeo = trackGeo(new THREE.CylinderGeometry(0.026, 0.03, 0.028, 10));
+        for (const fx of [-0.26, 0.26]) {
+          for (const fz of [-0.065, 0.065]) {
+            const foot = new THREE.Mesh(footGeo, rubberMat);
+            foot.position.set(fx, 0.015, fz);
+            root.add(foot);
+          }
+        }
+
+        // Subtle synthwave accent trim strip across the front bezel (lights up softly when ON)
+        const accentTrimMat = trackMat(
+          new THREE.MeshBasicMaterial({
+            color: new THREE.Color('#2c2844'),
+          })
+        );
+        const accentTrim = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.6, 0.008, 0.008)), accentTrimMat);
+        accentTrim.position.set(0, 0.304, d * 0.5 + 0.024);
+        root.add(accentTrim);
+        boomboxVisuals.accentTrimMat = accentTrimMat;
+
+        // Twin recessed woofer speakers (left & right) with chrome bezels and pulsing cones
+        const bezelGeo = trackGeo(new THREE.TorusGeometry(0.098, 0.011, 10, 24));
+        const wellGeo = trackGeo(new THREE.CylinderGeometry(0.096, 0.096, 0.016, 20));
+        const coneGeo = trackGeo(new THREE.CylinderGeometry(0.082, 0.032, 0.022, 18));
+        const capGeo = trackGeo(new THREE.SphereGeometry(0.03, 12, 10));
+
+        for (const sx of [-0.205, 0.205]) {
+          const well = new THREE.Mesh(wellGeo, grilleMat);
+          well.rotation.x = Math.PI / 2;
+          well.position.set(sx, 0.178, d * 0.5 + 0.018);
+          root.add(well);
+
+          const bezel = new THREE.Mesh(bezelGeo, chromeMat);
+          bezel.position.set(sx, 0.178, d * 0.5 + 0.024);
+          root.add(bezel);
+
+          const wooferGroup = new THREE.Group();
+          wooferGroup.position.set(sx, 0.178, d * 0.5 + 0.022);
+          const cone = new THREE.Mesh(coneGeo, coneMat);
+          cone.rotation.x = Math.PI / 2;
+          const cap = new THREE.Mesh(capGeo, chromeMat);
+          cap.scale.set(1, 1, 0.55);
+          cap.position.z = 0.008;
+          wooferGroup.add(cone, cap);
+          root.add(wooferGroup);
+          boomboxVisuals.woofers.push(wooferGroup);
+        }
+
+        // Center cassette deck housing + twin spinning tape reels
+        const deckFrame = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.17, 0.115, 0.018)), grilleMat);
+        deckFrame.position.set(0, 0.135, d * 0.5 + 0.02);
+        root.add(deckFrame);
+
+        const reelGeo = trackGeo(new THREE.CylinderGeometry(0.021, 0.021, 0.01, 6));
+        for (const rx of [-0.038, 0.038]) {
+          const reel = new THREE.Mesh(reelGeo, chromeMat);
+          reel.rotation.x = Math.PI / 2;
+          reel.position.set(rx, 0.135, d * 0.5 + 0.028);
+          root.add(reel);
+          boomboxVisuals.reels.push(reel);
+        }
+
+        // Upper-center tuner window with 7 glowing synthwave EQ / VU indicator bars
+        const tunerWell = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.18, 0.068, 0.014)), grilleMat);
+        tunerWell.position.set(0, 0.246, d * 0.5 + 0.02);
+        root.add(tunerWell);
+
+        const eqBarGeo = trackGeo(new THREE.BoxGeometry(0.014, 0.044, 0.008));
+        const eqPalette = ['#4ee8ff', '#5ec8ff', '#8a9bff', '#ba7bff', '#df6bff', '#ff64c4', '#ff7ca8'];
+        for (let i = 0; i < 7; i++) {
+          const barMat = trackMat(
+            new THREE.MeshBasicMaterial({
+              color: new THREE.Color('#25243a'),
+            })
+          );
+          const bar = new THREE.Mesh(eqBarGeo, barMat);
+          bar.position.set(-0.066 + i * 0.022, 0.246, d * 0.5 + 0.028);
+          bar.userData.activeColor = new THREE.Color(eqPalette[i]).multiplyScalar(1.45);
+          bar.userData.offColor = new THREE.Color('#242338');
+          bar.userData.phase = i * 0.85;
+          root.add(bar);
+          boomboxVisuals.eqBars.push(bar);
+          boomboxVisuals.eqMats.push(barMat);
+        }
+
+        // Power LED indicator jewel (top-left of faceplate)
+        const ledMat = trackMat(
+          new THREE.MeshBasicMaterial({
+            color: new THREE.Color('#3a2538'),
+          })
+        );
+        const powerLed = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.011, 10, 10)), ledMat);
+        powerLed.position.set(-0.278, 0.282, d * 0.5 + 0.024);
+        root.add(powerLed);
+        boomboxVisuals.ledMat = ledMat;
+
+        // 2 knurled chrome rotary tuning/volume knobs on front upper right & left
+        const knobGeo = trackGeo(new THREE.CylinderGeometry(0.018, 0.02, 0.024, 14));
+        for (const kx of [-0.115, 0.115]) {
+          const knob = new THREE.Mesh(knobGeo, chromeMat);
+          knob.rotation.x = Math.PI / 2;
+          knob.position.set(kx, 0.285, d * 0.5 + 0.025);
+          root.add(knob);
+        }
+
+        // 5 tactile cassette deck buttons along the top edge
+        const btnGeo = trackGeo(new THREE.BoxGeometry(0.024, 0.016, 0.032));
+        for (let b = 0; b < 5; b++) {
+          const btn = new THREE.Mesh(btnGeo, chromeMat);
+          btn.position.set(-0.06 + b * 0.03, 0.354, 0.02);
+          root.add(btn);
+        }
+
+        // Top brushed-metal carry handle (2 stanchions + sleek grip bar)
+        const postGeo = trackGeo(new THREE.BoxGeometry(0.022, 0.09, 0.024));
+        for (const hx of [-0.26, 0.26]) {
+          const post = new THREE.Mesh(postGeo, chromeMat);
+          post.position.set(hx, 0.388, -0.01);
+          post.castShadow = !isSoftwareGl;
+          root.add(post);
+        }
+        const gripBar = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.015, 0.015, 0.55, 12)), chromeMat);
+        gripBar.rotation.z = Math.PI / 2;
+        gripBar.position.set(0, 0.428, -0.01);
+        gripBar.castShadow = !isSoftwareGl;
+        root.add(gripBar);
+
+        // Angled telescoping chrome antenna + tip ball on back-right corner
+        const antennaGroup = new THREE.Group();
+        antennaGroup.position.set(0.27, 0.35, -0.065);
+        antennaGroup.rotation.set(-0.18, 0, -0.26);
+        const rod = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.004, 0.007, 0.56, 8)), chromeMat);
+        rod.position.y = 0.28;
+        const tip = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.011, 8, 8)), chromeMat);
+        tip.position.y = 0.565;
+        antennaGroup.add(rod, tip);
+        root.add(antennaGroup);
+
+        // Subtle local synthwave neon glow light (off by default, eases up softly when ON)
+        const bLight = new THREE.PointLight(0xd96cff, 0, 3.8, 1.8);
+        bLight.position.set(0, 0.24, 0.24);
+        root.add(bLight);
+        boomboxVisuals.light = bLight;
+        boomboxVisuals.group = root;
+
+        scene.add(root);
+        addCollider(x, z, 0.44);
       }
 
       buildBonfireArea();
@@ -5345,6 +5836,9 @@
         seatBlend: 0, // 0 = standing, 1 = seated
         nearBonfire: false,
         canStoke: false,
+        nearBoombox: false,
+        boomboxOn: false,
+        boomboxPlayerExpanded: false,
         pointerLocked: false,
         isDragging: false,
         lastDragX: 0,
@@ -5485,6 +5979,255 @@
         mixMuteBtn.classList.toggle('active', !nextMuted);
         mobileMuteStatusEl.textContent = nextMuted ? 'Muted' : 'On';
         mobileMuteBtn.classList.toggle('active', !nextMuted);
+        boomboxRadio.syncGlobalMute(nextMuted);
+      }
+
+      // =========================================================================
+      // BOOMBOX EXCLUSIVE SYNTHWAVE RADIO CONTROLLER (Lofi Girl — 4xDzrJKXOOY)
+      // =========================================================================
+      const BOOMBOX_VIDEO_ID = '4xDzrJKXOOY';
+      const BOOMBOX_URL = 'https://www.youtube.com/watch?v=4xDzrJKXOOY';
+
+      const boomboxRadio = {
+        iframe: null,
+        isReady: false,
+        isPlayingConfirmed: false,
+        fallbackTimer: 0,
+        loadTimer: 0,
+        embedOrigin: '',
+
+        buildEmbedUrl() {
+          const params = new URLSearchParams({
+            enablejsapi: '1',
+            autoplay: '1',
+            mute: audio.isMuted ? '1' : '0',
+            loop: '1',
+            playlist: BOOMBOX_VIDEO_ID,
+            playsinline: '1',
+            controls: '1',
+            rel: '0',
+            modestbranding: '1',
+          });
+          try {
+            if (window.location && /^https?:/.test(window.location.origin)) {
+              params.set('origin', window.location.origin);
+            }
+          } catch {
+            // Ignore restricted origin access
+          }
+          return `https://www.youtube.com/embed/${BOOMBOX_VIDEO_ID}?${params.toString()}`;
+        },
+
+        postCommand(func, args = []) {
+          if (!this.iframe || !this.iframe.contentWindow) return;
+          try {
+            this.iframe.contentWindow.postMessage(
+              JSON.stringify({ event: 'command', func, args }),
+              '*'
+            );
+          } catch {
+            // Gracefully ignore restricted iframe postMessage
+          }
+        },
+
+        requestHandshake() {
+          if (!this.iframe || !this.iframe.contentWindow) return;
+          try {
+            this.iframe.contentWindow.postMessage(
+              JSON.stringify({ event: 'listening', id: 1, channel: 'widget' }),
+              '*'
+            );
+          } catch {
+            // Ignore handshake failures
+          }
+        },
+
+        mountIframe() {
+          if (this.iframe) return;
+          try {
+            const iframe = document.createElement('iframe');
+            iframe.id = 'boombox-yt-iframe';
+            iframe.title = 'Lofi Girl — synthwave radio beats to chill/game to';
+            iframe.src = this.buildEmbedUrl();
+            iframe.allow = 'autoplay; encrypted-media; picture-in-picture';
+            iframe.referrerPolicy = 'strict-origin-when-cross-origin';
+            iframe.addEventListener(
+              'load',
+              () => {
+                this.requestHandshake();
+                // Send unMute/play shortly after iframe load if still ON
+                if (state.boomboxOn) {
+                  clearTimeout(this.loadTimer);
+                  this.loadTimer = window.setTimeout(() => {
+                    if (!state.boomboxOn) return;
+                    this.requestHandshake();
+                    if (audio.isMuted) this.postCommand('mute');
+                    else this.postCommand('unMute');
+                    this.postCommand('setVolume', [70]);
+                    this.postCommand('playVideo');
+                  }, 320);
+                }
+              },
+              { signal: listenerSignal }
+            );
+            iframe.addEventListener(
+              'error',
+              () => {
+                if (state.boomboxOn) this.showFallback(true);
+              },
+              { signal: listenerSignal }
+            );
+            boomboxIframeSlotEl.textContent = '';
+            boomboxIframeSlotEl.appendChild(iframe);
+            this.iframe = iframe;
+          } catch {
+            this.showFallback(true);
+          }
+        },
+
+        unmountIframe() {
+          if (this.iframe) {
+            try {
+              this.iframe.src = 'about:blank';
+              this.iframe.remove();
+            } catch {}
+            this.iframe = null;
+          }
+          this.isReady = false;
+          this.isPlayingConfirmed = false;
+        },
+
+        showFallback(show) {
+          boomboxFallbackEl.classList.toggle('visible', show);
+          if (show) {
+            boomboxStatusSubEl.textContent = 'Preview limited · Open link below';
+          }
+        },
+
+        handleMessage(e) {
+          if (!this.iframe || !e || typeof e.data !== 'string') return;
+          if (e.origin && !/^https:\/\/(www\.)?youtube(-nocookie)?\.com$/i.test(e.origin)) return;
+          let msg;
+          try {
+            msg = JSON.parse(e.data);
+          } catch {
+            return;
+          }
+          if (!msg || typeof msg !== 'object') return;
+          if (msg.event === 'onReady') {
+            this.isReady = true;
+            if (state.boomboxOn) {
+              if (audio.isMuted) this.postCommand('mute');
+              else this.postCommand('unMute');
+              this.postCommand('setVolume', [70]);
+              this.postCommand('playVideo');
+            } else {
+              this.postCommand('pauseVideo');
+              this.postCommand('mute');
+            }
+          } else if (msg.event === 'infoDelivery' && msg.info) {
+            if (typeof msg.info.playerState === 'number') {
+              if (msg.info.playerState === 1) {
+                this.isReady = true;
+                this.isPlayingConfirmed = true;
+                clearTimeout(this.fallbackTimer);
+                this.showFallback(false);
+                boomboxStatusSubEl.textContent = audio.isMuted
+                  ? 'Lofi Girl · Muted (M)'
+                  : 'Lofi Girl · Live';
+              } else if (msg.info.playerState === 0 && state.boomboxOn) {
+                // Loop seamlessly if stream ends
+                this.postCommand('playVideo');
+              }
+            }
+          } else if (msg.event === 'onError') {
+            if (state.boomboxOn) this.showFallback(true);
+          }
+        },
+
+        turnOn() {
+          clearTimeout(this.fallbackTimer);
+          this.showFallback(false);
+          boomboxStatusSubEl.textContent = audio.isMuted
+            ? 'Lofi Girl · Muted (M)'
+            : 'Lofi Girl · Tuning in…';
+
+          if (!this.iframe) {
+            this.mountIframe();
+          } else {
+            this.requestHandshake();
+            if (audio.isMuted) this.postCommand('mute');
+            else this.postCommand('unMute');
+            this.postCommand('setVolume', [70]);
+            this.postCommand('playVideo');
+          }
+
+          // Graceful fallback notice if preview iframe blocks autoplay or YouTube embed
+          this.fallbackTimer = window.setTimeout(() => {
+            if (state.boomboxOn && !this.isPlayingConfirmed) {
+              this.showFallback(true);
+            }
+          }, 4800);
+        },
+
+        turnOff() {
+          clearTimeout(this.fallbackTimer);
+          clearTimeout(this.loadTimer);
+          this.showFallback(false);
+          if (this.iframe) {
+            this.postCommand('pauseVideo');
+            this.postCommand('mute');
+            // If YouTube API never completed handshake, cleanly unload so OFF is guaranteed silent
+            if (!this.isReady) {
+              this.unmountIframe();
+            }
+          }
+        },
+
+        syncGlobalMute(isMuted) {
+          if (!state.boomboxOn || !this.iframe) return;
+          if (isMuted) {
+            this.postCommand('mute');
+            boomboxStatusSubEl.textContent = 'Lofi Girl · Muted (M)';
+          } else {
+            this.postCommand('unMute');
+            this.postCommand('setVolume', [70]);
+            boomboxStatusSubEl.textContent = this.isPlayingConfirmed
+              ? 'Lofi Girl · Live'
+              : 'Lofi Girl · Tuning in…';
+          }
+        },
+
+        dispose() {
+          clearTimeout(this.fallbackTimer);
+          clearTimeout(this.loadTimer);
+          this.unmountIframe();
+        },
+      };
+
+      function setBoomboxPlayerExpanded(expanded) {
+        state.boomboxPlayerExpanded = expanded && state.boomboxOn;
+        boomboxPlayerHostEl.classList.toggle('expanded', state.boomboxPlayerExpanded);
+        boomboxPlayerBtn.textContent = state.boomboxPlayerExpanded ? 'Hide' : 'Player';
+      }
+
+      function toggleBoombox(forceState) {
+        if (!state.started) return;
+        markActivity();
+        const nextOn = typeof forceState === 'boolean' ? forceState : !state.boomboxOn;
+        state.boomboxOn = nextOn;
+
+        if (nextOn) {
+          boomboxRadio.turnOn();
+        } else {
+          boomboxRadio.turnOff();
+          setBoomboxPlayerExpanded(false);
+        }
+
+        boomboxPillEl.classList.toggle('visible', nextOn);
+        mixBoomboxBtn.classList.toggle('active', nextOn);
+        mixBoomboxLabelEl.textContent = nextOn ? 'Boombox On' : 'Boombox Off';
+        updateContextPrompt();
       }
 
       function markDockInteraction() {
@@ -5576,10 +6319,12 @@
         showDiscoveryToast(d.title, d.observation, 6500);
       }
 
-      // Unified Action Key (E): stoke the bonfire when near/seated, or inspect nearby island discoveries
+      // Unified Action Key (E): toggle Boombox when seated or near boombox, stoke fire, or inspect discovery
       function handleInteractAction() {
         if (!state.started) return;
-        if (state.seated || state.canStoke) {
+        if (state.seated || state.nearBoombox) {
+          toggleBoombox();
+        } else if (state.canStoke) {
           stokeBonfire();
         } else if (state.nearDiscovery) {
           inspectNearDiscovery();
@@ -5602,6 +6347,9 @@
           }
           if (state.mobileMenuOpen) {
             setMobileMenuOpen(false);
+          }
+          if (state.boomboxPlayerExpanded) {
+            setBoomboxPlayerExpanded(false);
           }
           if (document.pointerLockElement === renderer.domElement && document.exitPointerLock) {
             try {
@@ -5769,15 +6517,26 @@
           return;
         }
 
+        const boomboxAction = state.boomboxOn ? 'Boombox Off' : 'Boombox On';
+
         if (state.seated) {
           contextPromptEl.innerHTML =
             `<span><span class="kbd">F</span>Stand up</span>` +
             `<span class="prompt-sep">&middot;</span>` +
-            `<span><span class="kbd">E</span>Stoke fire</span>` +
+            `<span><span class="kbd">E</span>${boomboxAction}</span>` +
             `<span class="prompt-sep">&middot;</span>` +
-            `<span><span class="kbd">G</span>Skip stone</span>` +
+            `<span><span class="kbd">Space</span>Stoke fire</span>` +
             `<span class="prompt-sep">&middot;</span>` +
-            `<span><span class="kbd">T</span>${state.accelerated ? 'Normal' : 'Faster'} sunset</span>`;
+            `<span><span class="kbd">G</span>Skip stone</span>`;
+          contextPromptEl.classList.add('visible');
+        } else if (state.nearBoombox && state.nearBonfire) {
+          contextPromptEl.innerHTML =
+            `<span><span class="kbd">E</span>${boomboxAction}</span>` +
+            `<span class="prompt-sep">&middot;</span>` +
+            `<span><span class="kbd">F</span>Sit by the fire</span>`;
+          contextPromptEl.classList.add('visible');
+        } else if (state.nearBoombox) {
+          contextPromptEl.innerHTML = `<span><span class="kbd">E</span>${boomboxAction}</span>`;
           contextPromptEl.classList.add('visible');
         } else if (state.nearBonfire) {
           contextPromptEl.innerHTML =
@@ -5903,6 +6662,13 @@
 
       bindHudClick(muteBtn, toggleMute);
       bindHudClick(mixMuteBtn, toggleMute);
+      bindHudClick(mixBoomboxBtn, () => toggleBoombox());
+      bindHudClick(boomboxOffBtn, () => toggleBoombox(false));
+      bindHudClick(boomboxPlayerBtn, () => setBoomboxPlayerExpanded(!state.boomboxPlayerExpanded));
+      bindHudClick(boomboxPlayerCloseBtn, () => setBoomboxPlayerExpanded(false));
+      boomboxPillEl.addEventListener('mousedown', (e) => e.stopPropagation(), { signal: listenerSignal });
+      boomboxPlayerHostEl.addEventListener('mousedown', (e) => e.stopPropagation(), { signal: listenerSignal });
+      window.addEventListener('message', (e) => boomboxRadio.handleMessage(e), { signal: listenerSignal });
       bindHudClick(speedBtn, () => {
         toggleSunsetSpeed();
         updateContextPrompt();
@@ -6144,6 +6910,17 @@
       window.addEventListener(
         'keydown',
         (e) => {
+          const targetEl = e.target;
+          const targetTag = targetEl && targetEl.tagName;
+          if (
+            targetTag === 'TEXTAREA' ||
+            targetTag === 'SELECT' ||
+            (targetTag === 'INPUT' && targetEl.type !== 'range') ||
+            (targetEl && targetEl.isContentEditable)
+          ) {
+            return;
+          }
+
           const keyLower = (e.key || '').toLowerCase();
 
           if (!state.started) {
@@ -6240,7 +7017,9 @@
             markDockInteraction();
             jumpToPreset('auto');
           } else if (e.code === 'Space' || keyLower === ' ') {
-            if (!state.seated && state.grounded) {
+            if (state.seated) {
+              stokeBonfire();
+            } else if (state.grounded) {
               state.vy = 4.5;
               state.grounded = false;
             }
@@ -6909,10 +7688,12 @@
           camera.updateProjectionMatrix();
         }
 
-        // Check proximity to bonfire & 7 cozy island discoveries
+        // Check proximity to bonfire, boombox & 7 cozy island discoveries
         const fireDist = Math.hypot(camera.position.x - BONFIRE_POS.x, camera.position.z - BONFIRE_POS.z);
+        const boomboxDist = Math.hypot(camera.position.x - BOOMBOX_POS.x, camera.position.z - BOOMBOX_POS.z);
         const nowNear = fireDist <= 3.7;
         const nowCanStoke = fireDist <= 5.0;
+        const nowNearBoombox = boomboxDist <= 3.5;
 
         let closestDiscovery = null;
         let closestDist = Infinity;
@@ -6939,7 +7720,7 @@
             d.haloMat.opacity = opacity;
           }
 
-          if (!state.seated && !nowNear && dist <= d.radius && dist < closestDist) {
+          if (!state.seated && !nowNear && !nowNearBoombox && dist <= d.radius && dist < closestDist) {
             closestDist = dist;
             closestDiscovery = d;
           }
@@ -6948,10 +7729,12 @@
         if (
           nowNear !== state.nearBonfire ||
           nowCanStoke !== state.canStoke ||
+          nowNearBoombox !== state.nearBoombox ||
           closestDiscovery !== state.nearDiscovery
         ) {
           state.nearBonfire = nowNear;
           state.canStoke = nowCanStoke;
+          state.nearBoombox = nowNearBoombox;
           state.nearDiscovery = closestDiscovery;
           updateContextPrompt();
         }
@@ -7025,6 +7808,7 @@
         updatePlayer(dt);
         updateEnvironment(dt);
         updateBonfire(dt);
+        updateBoombox(dt);
         updateSandboxToys(dt);
 
         // Update Web Audio spatial panning & sunset ambience
@@ -7038,6 +7822,62 @@
         else frameId = requestAnimationFrame(tick);
       }
 
+      // Pre-allocated colors for zero-GC 3D Boombox synthwave glow animation
+      const _bbLedOff = new THREE.Color('#3a2538');
+      const _bbLedOn = new THREE.Color('#5ef2ff').multiplyScalar(1.7);
+      const _bbTrimOff = new THREE.Color('#2c2844');
+      const _bbTrimOn = new THREE.Color('#df68ff').multiplyScalar(1.35);
+
+      function updateBoombox(dt) {
+        if (!boomboxVisuals.group) return;
+        const targetActive = state.boomboxOn ? 1 : 0;
+        const prevBlend = boomboxVisuals.activeBlend;
+        boomboxVisuals.activeBlend = THREE.MathUtils.damp(boomboxVisuals.activeBlend, targetActive, 6.0, dt);
+        const b = boomboxVisuals.activeBlend;
+
+        // Skip idle per-frame work once completely powered down
+        if (b < 0.002 && prevBlend < 0.002 && !state.boomboxOn) return;
+
+        // Subtle ~104 BPM synthwave bass pulse on twin woofers (honors prefers-reduced-motion)
+        const beat = prefersReducedMotion
+          ? 0.5
+          : Math.pow(0.5 + 0.5 * Math.sin(elapsed * 10.89), 3.0);
+        const pulseScale = 1.0 + beat * 0.075 * b;
+        const pulseZ = beat * 0.007 * b;
+        for (let i = 0; i < boomboxVisuals.woofers.length; i++) {
+          const w = boomboxVisuals.woofers[i];
+          w.scale.set(pulseScale, pulseScale, 1.0);
+          w.position.z = 0.117 + pulseZ;
+        }
+
+        // Gently spin cassette tape reels while playing
+        if (b > 0.02 && !prefersReducedMotion) {
+          for (let i = 0; i < boomboxVisuals.reels.length; i++) {
+            boomboxVisuals.reels[i].rotation.y += dt * 2.2 * b;
+          }
+        }
+
+        // Animate 7 synthwave EQ / VU indicator bars
+        for (let i = 0; i < boomboxVisuals.eqBars.length; i++) {
+          const bar = boomboxVisuals.eqBars[i];
+          const mat = boomboxVisuals.eqMats[i];
+          const wave = prefersReducedMotion
+            ? 0.65
+            : 0.28 +
+              0.42 * (0.5 + 0.5 * Math.sin(elapsed * 6.4 + bar.userData.phase)) +
+              0.3 * (0.5 + 0.5 * Math.cos(elapsed * 10.89 + i * 1.3));
+          const sy = THREE.MathUtils.lerp(0.18, wave, b);
+          bar.scale.y = sy;
+          bar.position.y = 0.246 - (1.0 - sy) * 0.022;
+          mat.color.lerpColors(bar.userData.offColor, bar.userData.activeColor, b);
+        }
+
+        // Power LED, neon bezel trim, and subtle sand-bounce PointLight
+        boomboxVisuals.ledMat.color.lerpColors(_bbLedOff, _bbLedOn, b);
+        boomboxVisuals.accentTrimMat.color.lerpColors(_bbTrimOff, _bbTrimOn, b);
+        boomboxVisuals.light.intensity = (0.72 + beat * 0.26) * b;
+      }
+
       // Pre-warm shaders on hardware GPUs
       if (!isSoftwareGl) {
         renderer.compile(scene, camera);
@@ -7049,6 +7889,7 @@
       window.addEventListener('beforeunload', () => {
         isDisposed = true;
         lifecycleController.abort();
+        boomboxRadio.dispose();
         cancelAnimationFrame(frameId);
         clearTimeout(frameId);
         clearTimeout(tipTimeout);
