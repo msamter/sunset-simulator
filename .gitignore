@@ -1,0 +1,14 @@
+node_modules/
+build/
+dist/
+coverage/
+.DS_Store
+*.log
+.env*
+!.env.example
+
+# Private assets and images (do not push to GitHub)
+public/assets/
+public/images/
+images/
+.aistudio/

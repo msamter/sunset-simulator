@@ -1,0 +1,6 @@
+{
+  "name": "Sunset Cove",
+  "description": "A cozy, stylized first-person tropical island sunset simulator with vector-illustration shading, interactive beachside bonfire, dynamic twilight progression, and procedural Web Audio soundscape.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
