@@ -1591,7 +1591,9 @@
           }
         }
         const span = Math.max(0.0001, b.t - a.t);
-        const f = THREE.MathUtils.smoothstep((clamped - a.t) / span, 0, 1);
+        const rawF = (clamped - a.t) / span;
+        // Blend linear + smoothstep for continuous velocity across stops without flat-spot stalls
+        const f = rawF * 0.42 + THREE.MathUtils.smoothstep(rawF, 0, 1) * 0.58;
 
         curPalette.zenith.lerpColors(a.zenith, b.zenith, f);
         curPalette.mid.lerpColors(a.mid, b.mid, f);
@@ -3311,15 +3313,15 @@
         for (let i = 0; i < EMBER_COUNT; i++) {
           const isBurstSlot = i >= 38;
           embers.push({
-            x: (Math.random() - 0.5) * 0.55,
-            y: isBurstSlot ? -10 : Math.random() * 3.1,
-            z: (Math.random() - 0.5) * 0.55,
-            vx: (Math.random() - 0.5) * 0.45,
-            vy: 0.78 + Math.random() * 0.95,
-            vz: (Math.random() - 0.5) * 0.45,
-            life: isBurstSlot ? 0 : Math.random(),
-            maxLife: 1.8 + Math.random() * 1.7,
-            scale: 0.6 + Math.random() * 0.85,
+            x: (Math.random() - 0.5) * 0.48,
+            y: isBurstSlot ? -10 : 0.25 + Math.random() * 2.6,
+            z: (Math.random() - 0.5) * 0.48,
+            vx: (Math.random() - 0.5) * 0.22,
+            vy: 0.36 + Math.random() * 0.44,
+            vz: (Math.random() - 0.5) * 0.22,
+            life: isBurstSlot ? 0 : Math.random() * 2.4,
+            maxLife: 2.8 + Math.random() * 2.0,
+            scale: 0.46 + Math.random() * 0.58,
             isBurst: isBurstSlot,
             phase: Math.random() * Math.PI * 2,
           });
@@ -5356,7 +5358,10 @@
         yaw: -0.5,
         pitch: -0.05,
         bobPhase: 0,
+        smoothBobY: 0,
         lastStepPhase: 0,
+        lookIdleTimer: 0,
+        swayBlend: 1,
 
         // Seated camera anchor
         standReturnPos: new THREE.Vector3(),
@@ -5365,6 +5370,7 @@
         timeOfDay: 0.08, // Start in warm Late Golden Hour
         targetTimeOfDay: 0.08,
         scrubbing: false,
+        sliderScrubbing: false,
         autoAdvance: true,
         accelerated: false,
 
@@ -5403,9 +5409,10 @@
       }
 
       function updatePresetButtonsUI() {
+        const refTime = state.scrubbing ? state.targetTimeOfDay : state.timeOfDay;
         let activeKey = '';
-        if (state.timeOfDay < 0.28) activeKey = 'golden';
-        else if (state.timeOfDay < 0.62) activeKey = 'sunset';
+        if (refTime < 0.28) activeKey = 'golden';
+        else if (refTime < 0.62) activeKey = 'sunset';
         else activeKey = 'twilight';
 
         for (const btn of presetBtns) {
@@ -5430,18 +5437,22 @@
         if (preset === 'golden') {
           state.targetTimeOfDay = 0.08;
           state.scrubbing = true;
+          state.sliderScrubbing = false;
           state.autoAdvance = false;
         } else if (preset === 'sunset') {
           state.targetTimeOfDay = 0.4;
           state.scrubbing = true;
+          state.sliderScrubbing = false;
           state.autoAdvance = false;
         } else if (preset === 'twilight') {
           state.targetTimeOfDay = 0.88;
           state.scrubbing = true;
+          state.sliderScrubbing = false;
           state.autoAdvance = false;
         } else if (preset === 'auto') {
           state.autoAdvance = !state.autoAdvance;
           state.scrubbing = false;
+          state.sliderScrubbing = false;
         }
         updatePresetButtonsUI();
       }
@@ -5735,20 +5746,20 @@
         burstEmbersActive = true;
         audio.playStokeBurst();
 
-        // Launch a burst of glowing upward HDR embers
+        // Launch a soft, unhurried plume of upward drifting embers
         for (let i = 38; i < EMBER_COUNT; i++) {
           const e = embers[i];
           const ang = Math.random() * Math.PI * 2;
-          const r = Math.random() * 0.35;
+          const r = Math.random() * 0.32;
           e.x = Math.cos(ang) * r;
-          e.y = 0.35 + Math.random() * 0.25;
+          e.y = 0.34 + Math.random() * 0.24;
           e.z = Math.sin(ang) * r;
-          e.vx = Math.cos(ang) * (0.45 + Math.random() * 0.9);
-          e.vy = 2.1 + Math.random() * 1.9;
-          e.vz = Math.sin(ang) * (0.45 + Math.random() * 0.9);
+          e.vx = Math.cos(ang) * (0.22 + Math.random() * 0.46);
+          e.vy = 1.02 + Math.random() * 0.96;
+          e.vz = Math.sin(ang) * (0.22 + Math.random() * 0.46);
           e.life = 0.001;
-          e.maxLife = 1.4 + Math.random() * 1.3;
-          e.scale = 0.9 + Math.random() * 0.95;
+          e.maxLife = 2.2 + Math.random() * 1.5;
+          e.scale = 0.65 + Math.random() * 0.65;
         }
       }
 
@@ -5964,9 +5975,9 @@
         () => {
           markActivity();
           const v = parseFloat(sliderTimeEl.value);
-          state.timeOfDay = v;
           state.targetTimeOfDay = v;
-          state.scrubbing = false;
+          state.scrubbing = true;
+          state.sliderScrubbing = true;
           state.autoAdvance = false;
           updatePresetButtonsUI();
         },
@@ -6102,6 +6113,9 @@
           if (!state.started) return;
           if (state.pointerLocked) {
             const sens = 0.0021;
+            if (Math.abs(e.movementX) > 0.2 || Math.abs(e.movementY) > 0.2) {
+              state.lookIdleTimer = 0;
+            }
             state.yaw -= e.movementX * sens;
             state.pitch = THREE.MathUtils.clamp(state.pitch - e.movementY * sens, -1.25, 1.32);
           } else if (state.isDragging) {
@@ -6109,6 +6123,9 @@
             const dy = e.clientY - state.lastDragY;
             state.lastDragX = e.clientX;
             state.lastDragY = e.clientY;
+            if (Math.abs(dx) > 0.2 || Math.abs(dy) > 0.2) {
+              state.lookIdleTimer = 0;
+            }
             state.yaw -= dx * 0.0044;
             state.pitch = THREE.MathUtils.clamp(state.pitch - dy * 0.0044, -1.25, 1.32);
           } else {
@@ -6277,6 +6294,9 @@
               const dy = t.clientY - touchLastY;
               touchLastX = t.clientX;
               touchLastY = t.clientY;
+              if (Math.abs(dx) > 0.2 || Math.abs(dy) > 0.2) {
+                state.lookIdleTimer = 0;
+              }
               state.yaw -= dx * 0.0052;
               state.pitch = THREE.MathUtils.clamp(state.pitch - dy * 0.0052, -1.25, 1.32);
               break;
@@ -6402,6 +6422,8 @@
       const _moonCoolHalo = new THREE.Color('#9cbcff');
       const _moonLightWarm = new THREE.Color('#c8d4f4');
       const _moonLightCool = new THREE.Color('#9dbbff');
+      const _fireColorDeep = new THREE.Color('#ff7b32');
+      const _fireColorWarm = new THREE.Color('#ffaa54');
       const _emberDummy = new THREE.Object3D();
       const _camRight = new THREE.Vector3();
 
@@ -6414,18 +6436,28 @@
       let lastReticleVisible = false;
 
       function updateEnvironment(dt) {
-        // Progress sunset curve
+        // Smoothly interpolate sunset progression (never snaps harshly on preset jumps or scrubbing)
         if (state.scrubbing) {
-          state.timeOfDay = THREE.MathUtils.damp(state.timeOfDay, state.targetTimeOfDay, 4.2, dt);
-          if (Math.abs(state.timeOfDay - state.targetTimeOfDay) < 0.002) {
+          const dampRate = state.sliderScrubbing ? 7.5 : 2.4;
+          state.timeOfDay = THREE.MathUtils.damp(state.timeOfDay, state.targetTimeOfDay, dampRate, dt);
+          if (Math.abs(state.timeOfDay - state.targetTimeOfDay) < 0.0008) {
             state.timeOfDay = state.targetTimeOfDay;
             state.scrubbing = false;
+            state.sliderScrubbing = false;
           }
         } else if (state.autoAdvance) {
           const speedMult = state.accelerated ? 12.0 : 1.0;
           state.timeOfDay += (dt * speedMult) / REALTIME_SUNSET_SECONDS;
           if (state.timeOfDay >= 1.0) {
-            state.timeOfDay = state.accelerated ? 0.0 : 1.0;
+            if (state.accelerated) {
+              // Glide smoothly back to Golden Hour instead of hard-snapping
+              state.timeOfDay = 1.0;
+              state.targetTimeOfDay = 0.04;
+              state.scrubbing = true;
+              state.sliderScrubbing = false;
+            } else {
+              state.timeOfDay = 1.0;
+            }
           }
         }
 
@@ -6478,9 +6510,10 @@
         sunGroup.position.x += camera.position.x;
         sunGroup.position.z += camera.position.z;
         sunGroup.lookAt(camera.position.x, 0, camera.position.z);
-        const horizonExpand = 1.0 + 0.16 * (1.0 - Math.abs(state.timeOfDay - 0.42) * 2.0);
-        const sunPulse = 1.0 + Math.sin(elapsed * 0.9) * 0.018;
-        sunGroup.scale.setScalar(Math.max(0.95, horizonExpand) * sunPulse * 1.65);
+        // C-infinity smooth Gaussian horizon sun illusion (zero slope kink at peak sunset)
+        const horizonExpand = 1.0 + 0.16 * Math.exp(-Math.pow((state.timeOfDay - 0.42) / 0.32, 2));
+        const sunPulse = 1.0 + Math.sin(elapsed * 0.9) * 0.015;
+        sunGroup.scale.setScalar(horizonExpand * sunPulse * 1.65);
         sunCoreMat.color.copy(curPalette.sunCore).multiplyScalar(1.38);
 
         const sunVisibility = smoothstepJS(-0.11, 0.02, _sunDir.y);
@@ -6540,11 +6573,11 @@
         scene.fog.color.copy(curPalette.fog);
         scene.fog.density = curPalette.fogDensity;
 
-        // Balanced Multi-Light Rig (skip directional shadow pass once sun dips fully below horizon)
+        // Balanced Multi-Light Rig (fade shadow pass cleanly only once sun intensity reaches near-zero)
         sunLight.position.copy(_sunDir).multiplyScalar(68);
         sunLight.color.copy(curPalette.sunLight);
         sunLight.intensity = curPalette.sunIntensity;
-        sunLight.castShadow = !isSoftwareGl && curPalette.sunIntensity > 0.08;
+        sunLight.castShadow = !isSoftwareGl && curPalette.sunIntensity > 0.012;
 
         fillLight.color.copy(curPalette.fillLight);
         fillLight.intensity = curPalette.fillIntensity;
@@ -6630,32 +6663,41 @@
       }
 
       function updateBonfire(dt) {
-        state.stokeEnergy = THREE.MathUtils.damp(state.stokeEnergy, 0, 2.2, dt);
+        state.stokeEnergy = THREE.MathUtils.damp(state.stokeEnergy, 0, 1.45, dt);
         fireUniforms.uTime.value = elapsed;
         fireUniforms.uStoke.value = state.stokeEnergy;
 
-        // Warm cozy pulsing firelight (brighter & richer as twilight deepens)
-        const twilightBoost = 1.0 + smoothstepJS(0.25, 0.85, state.timeOfDay) * 0.65;
-        const flicker =
-          1.0 +
-          Math.sin(elapsed * 8.4) * 0.09 +
-          Math.sin(elapsed * 15.2 + 1.1) * 0.06 +
-          Math.cos(elapsed * 22.0) * 0.03;
+        // Soft, organic wood-fire warmth variation (gentle breathing embers + mild stoke lift)
+        const twilightBoost = 1.0 + smoothstepJS(0.25, 0.85, state.timeOfDay) * 0.62;
+        const slowBreath = Math.sin(elapsed * 1.85) * 0.042 + Math.cos(elapsed * 2.9 + 0.7) * 0.024;
+        const flameRipple = Math.sin(elapsed * 5.4 + 1.3) * 0.022 + Math.cos(elapsed * 8.6) * 0.012;
+        const flicker = 1.0 + slowBreath + flameRipple * (1.0 + state.stokeEnergy * 0.55);
 
-        fireLight.intensity = (6.8 * twilightBoost + state.stokeEnergy * 8.5) * flicker;
-        fireFillLight.intensity = (2.1 * twilightBoost + state.stokeEnergy * 3.0) * flicker;
-        fireLight.position.x = Math.sin(elapsed * 6.5) * 0.08;
-        fireLight.position.z = Math.cos(elapsed * 5.8) * 0.08;
+        fireLight.intensity = (6.6 * twilightBoost + state.stokeEnergy * 5.8) * flicker;
+        fireFillLight.intensity = (2.0 * twilightBoost + state.stokeEnergy * 2.2) * flicker;
+
+        // Subtle organic color temperature warmth shift between deep amber coals and golden flame
+        const warmthT = THREE.MathUtils.clamp(
+          0.42 + slowBreath * 3.8 + flameRipple * 2.0 + state.stokeEnergy * 0.34,
+          0,
+          1
+        );
+        fireLight.color.lerpColors(_fireColorDeep, _fireColorWarm, warmthT);
+
+        fireLight.position.x = Math.sin(elapsed * 2.3) * 0.052;
+        fireLight.position.y = 1.24 + slowBreath * 0.35 + state.stokeEnergy * 0.14;
+        fireLight.position.z = Math.cos(elapsed * 1.9 + 0.6) * 0.052;
 
         if (lanternLight) {
-          lanternLight.intensity = 0.8 + twilightBoost * 1.15 + Math.sin(elapsed * 4.2) * 0.08;
+          lanternLight.intensity = 0.8 + twilightBoost * 1.12 + Math.sin(elapsed * 2.6) * 0.05;
         }
         if (ridgeLanternLight) {
-          ridgeLanternLight.intensity = 0.7 + twilightBoost * 1.35 + Math.sin(elapsed * 3.7 + 1.4) * 0.1;
+          ridgeLanternLight.intensity = 0.7 + twilightBoost * 1.3 + Math.sin(elapsed * 2.3 + 1.4) * 0.06;
         }
 
-        // Update pooled diamond ember particles (skip parked burst slots when idle)
+        // Update pooled diamond ember particles: slow, serene upward drift responding lightly to stoke
         const activeCount = burstEmbersActive ? EMBER_COUNT : 38;
+        const stokeLift = 1.0 + state.stokeEnergy * 0.52;
         let anyBurstStillAlive = false;
         for (let i = 0; i < activeCount; i++) {
           const e = embers[i];
@@ -6678,27 +6720,31 @@
               continue;
             } else {
               e.life = 0;
-              e.x = (Math.random() - 0.5) * 0.48;
-              e.y = 0.25;
-              e.z = (Math.random() - 0.5) * 0.48;
-              e.vx = (Math.random() - 0.5) * 0.4;
-              e.vy = 0.85 + Math.random() * 0.95;
-              e.vz = (Math.random() - 0.5) * 0.4;
+              e.x = (Math.random() - 0.5) * 0.44;
+              e.y = 0.24;
+              e.z = (Math.random() - 0.5) * 0.44;
+              e.vx = (Math.random() - 0.5) * 0.2;
+              e.vy = 0.36 + Math.random() * 0.44;
+              e.vz = (Math.random() - 0.5) * 0.2;
+              e.maxLife = 2.8 + Math.random() * 2.0;
             }
           }
 
           if (e.isBurst) anyBurstStillAlive = true;
 
           const progress = e.life / e.maxLife;
-          e.x += (e.vx + Math.sin(elapsed * 3.2 + e.phase) * 0.35) * dt;
-          e.y += e.vy * dt;
-          e.z += (e.vz + Math.cos(elapsed * 2.8 + e.phase) * 0.35) * dt;
-          e.vx *= 1.0 - dt * 0.6;
-          e.vz *= 1.0 - dt * 0.6;
+          // Gentle slow corkscrew drift carried lightly by the evening breeze
+          const swayX = Math.sin(elapsed * 1.15 + e.phase) * 0.16;
+          const swayZ = Math.cos(elapsed * 0.95 + e.phase * 1.2) * 0.16;
+          e.x += (e.vx + swayX + 0.04) * dt;
+          e.y += e.vy * stokeLift * (1.0 - progress * 0.28) * dt;
+          e.z += (e.vz + swayZ) * dt;
+          e.vx *= Math.max(0, 1.0 - dt * 0.55);
+          e.vz *= Math.max(0, 1.0 - dt * 0.55);
 
-          const s = e.scale * Math.sin(progress * Math.PI);
+          const s = e.scale * Math.sin(progress * Math.PI) * (1.0 + state.stokeEnergy * 0.18);
           _emberDummy.position.set(e.x, e.y, e.z);
-          _emberDummy.rotation.set(elapsed * 2.2 + e.phase, elapsed * 1.8, 0);
+          _emberDummy.rotation.set(elapsed * 1.1 + e.phase, elapsed * 0.9, 0);
           _emberDummy.scale.setScalar(Math.max(0.001, s));
           _emberDummy.updateMatrix();
           emberInstanced.setMatrixAt(i, _emberDummy.matrix);
@@ -6798,22 +6844,34 @@
             if (state.pos.y < eyeTargetY - 0.15) state.pos.y = eyeTargetY;
           }
 
-          // Gentle walking head-bob + soft footsteps
+          // Gentle walking head-bob + soft footsteps (eases off smoothly when pausing to frame a shot)
           const horizSpeed = Math.hypot(state.vel.x, state.vel.z);
-          let bobY = 0;
+          if (horizSpeed > 0.25) {
+            state.lookIdleTimer = 0;
+          } else {
+            state.lookIdleTimer += dt;
+          }
+          const wantsSteadyFrame = prefersReducedMotion || state.photoMode || state.lookIdleTimer > 1.35;
+          state.swayBlend = THREE.MathUtils.damp(state.swayBlend, wantsSteadyFrame ? 0 : 1, 2.2, dt);
+
+          let targetBobY = 0;
           if (horizSpeed > 0.35 && state.grounded) {
             state.bobPhase += dt * (isJogging ? 10.5 : 7.4);
             if (!prefersReducedMotion) {
-              bobY = Math.sin(state.bobPhase) * 0.04 * Math.min(1, horizSpeed / 3.5);
+              targetBobY = Math.sin(state.bobPhase) * 0.036 * Math.min(1, horizSpeed / 3.5);
             }
             const stepCount = Math.floor(state.bobPhase / Math.PI);
             if (stepCount !== state.lastStepPhase) {
               state.lastStepPhase = stepCount;
               audio.playFootstep(groundY > 2.0);
             }
+          } else if (!prefersReducedMotion && state.swayBlend > 0.005) {
+            // Very soft idle breathing motion that gently pauses once mouse/WASD stops
+            targetBobY = Math.sin(elapsed * 0.78) * 0.009 * state.swayBlend;
           }
+          state.smoothBobY = THREE.MathUtils.damp(state.smoothBobY, targetBobY, 8.5, dt);
 
-          const clampedY = Math.max(state.pos.y + bobY, groundY + 1.25);
+          const clampedY = Math.max(state.pos.y + state.smoothBobY, groundY + 1.25);
           camera.position.set(state.pos.x, clampedY, state.pos.z);
           state.currentTiltRad = THREE.MathUtils.damp(
             state.currentTiltRad,
@@ -6823,9 +6881,13 @@
           );
           camera.rotation.set(state.pitch, state.yaw, state.currentTiltRad, 'YXZ');
         } else {
-          // Seated by the fire: smooth glide into seated driftwood bench + subtle breathing sway
-          const breathY = prefersReducedMotion ? 0 : Math.sin(elapsed * 0.85) * 0.022;
-          const breathRoll = prefersReducedMotion ? 0 : Math.sin(elapsed * 0.55) * 0.007;
+          // Seated by the fire: smooth glide into driftwood bench; breathing sway eases off when framing still
+          state.lookIdleTimer += dt;
+          const wantsSteadyFrame = prefersReducedMotion || state.photoMode || state.lookIdleTimer > 1.35;
+          state.swayBlend = THREE.MathUtils.damp(state.swayBlend, wantsSteadyFrame ? 0 : 1, 2.0, dt);
+
+          const breathY = prefersReducedMotion ? 0 : Math.sin(elapsed * 0.78) * 0.018 * state.swayBlend;
+          const breathRoll = prefersReducedMotion ? 0 : Math.sin(elapsed * 0.5) * 0.0055 * state.swayBlend;
 
           camera.position.x = THREE.MathUtils.damp(camera.position.x, SEAT_POS.x, 5.2, dt);
           camera.position.y = THREE.MathUtils.damp(camera.position.y, SEAT_POS.y + breathY, 5.2, dt);
