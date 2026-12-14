@@ -7,8 +7,9 @@ coverage/
 .env*
 !.env.example
 
-# Private assets and images (do not push to GitHub)
+# Private assets, images, and local tool config (do not push to GitHub)
 public/assets/
 public/images/
 images/
 .aistudio/
+.vercel/
