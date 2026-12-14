@@ -7,9 +7,18 @@ coverage/
 .env*
 !.env.example
 
-# Private assets, images, and local tool config (do not push to GitHub)
+# Private assets, screenshots, images, and local tool config (do not push to GitHub)
 public/assets/
+public/screenshots/
 public/images/
+screenshots/
 images/
+*screenshot*
+*.jfif
+public/*.png
+public/*.jpg
+public/*.jpeg
+!public/favicon.webp
 .aistudio/
 .vercel/
+

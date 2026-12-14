@@ -2647,6 +2647,8 @@
         return trackGeo(geo);
       }
 
+      const distantIslets = [];
+
       function buildDistantIslets() {
         const isletMat = createStylizedMaterial({
           color: 0x624d73,
@@ -2660,6 +2662,7 @@
           { x: 112, z: -128, rx: 18, ry: 14.5, rz: 13, seed: 8.7 },
           { x: 130, z: -118, rx: 8, ry: 7.0, rz: 6.8, seed: 11.2 },
           { x: -128, z: 24, rx: 14, ry: 10.2, rz: 12, seed: 14.9 },
+          { x: 126, z: 36, rx: 15, ry: 11.4, rz: 12, seed: 18.3 },
         ];
         for (const s of specs) {
           const geo = createSculptedRockGeometry(2, s.seed, 0.95, true);
@@ -2667,7 +2670,9 @@
           m.position.set(s.x, s.ry * 0.3 - 1.4, s.z);
           m.scale.set(s.rx, s.ry, s.rz);
           m.rotation.set(0.1, s.x * 0.08, 0.05);
+          m.updateMatrixWorld(true);
           scene.add(m);
+          distantIslets.push({ mesh: m, spec: s });
         }
       }
 
@@ -3293,70 +3298,75 @@
 
       buildBonfireArea();
 
-      // ---- B. DETAILED SWAYING PALM TREES (SPLINE BARK-RING TRUNKS + 12 RIBBED FRONDS) ----
-      const palmTrees = [];
+      // ---- B. NAMEKIAN (AJISA) TREES (TALL STRAIGHT STALKS + BILLOWY BLUE BUSH CROWNS) ----
+      const namekianTrees = [];
 
-      // Spline-extruded curved trunk with flared root collar & sculpted rhythmic bark rings
-      function createPalmTrunkGeometry(height, lean) {
-        const p0 = new THREE.Vector3(0, 0, 0);
-        const p1 = new THREE.Vector3(lean * height * 0.22, height * 0.35, 0);
-        const p2 = new THREE.Vector3(lean * height * 0.62, height * 0.72, 0);
-        const p3 = new THREE.Vector3(lean * height * 1.05, height * 0.98, 0);
-        const curve = new THREE.CatmullRomCurve3([p0, p1, p2, p3]);
-
-        const ringCount = 19;
-        const tubularSegs = ringCount * 2; // 2 rows per bark ring for crisp scalloped ridge profile
-        const radialSegs = 10;
-        const frames = curve.computeFrenetFrames(tubularSegs, false);
-
+      // Tall, slender, straight stalk with subtly fluted flared root base & summit branch forks
+      function createNamekianStalkGeometry(height, baseRadius, topRadius, seed, track = true) {
         const verts = [];
         const uvs = [];
         const cols = [];
         const indices = [];
 
-        const colRoot = new THREE.Color('#865e4d');
-        const colBarkA = new THREE.Color('#b4846c');
-        const colBarkB = new THREE.Color('#976b5a');
-        const colCrownNeck = new THREE.Color('#7a6c54');
+        const colRoot = new THREE.Color('#6a4536');
+        const colBarkLow = new THREE.Color('#9e6848');
+        const colBarkMid = new THREE.Color('#bd845d');
+        const colBarkHigh = new THREE.Color('#c89269');
+        const colForkShadow = new THREE.Color('#5a392c');
         const cTmp = new THREE.Color();
-        const pt = new THREE.Vector3();
 
-        for (let i = 0; i <= tubularSegs; i++) {
-          const u = i / tubularSegs;
-          curve.getPointAt(u, pt);
-          const N = frames.normals[i];
-          const B = frames.binormals[i];
+        // 1. Main straight vertical stalk with grounded root flare & subtle organic wood taper
+        const segsY = 20;
+        const radialSegs = 12;
+        const rootFlutes = 5;
+        const flutePhase = seed * 1.73;
+        const microSwayX = Math.sin(seed * 2.17) * 0.06;
+        const microSwayZ = Math.cos(seed * 3.11) * 0.06;
 
-          // Flared sandy root base tapering gracefully up to slender palm crown
-          const rootFlare = Math.exp(-u * 9.5) * 0.14;
-          const baseRadius = THREE.MathUtils.lerp(0.27, 0.125, Math.pow(u, 0.78)) + rootFlare;
-          // Rhythmic scalloped bark ring lip every second slice
-          const isRidge = i % 2 === 1 && i > 1 && i < tubularSegs - 1;
-          const ringStep = isRidge ? 1.13 : 0.95;
+        for (let i = 0; i <= segsY; i++) {
+          const u = i / segsY;
+          const y = u * height;
+          // Almost arrow-straight silhouette with barely perceptible organic micro-curve
+          const cx = Math.sin(u * Math.PI) * microSwayX;
+          const cz = Math.sin(u * Math.PI) * microSwayZ;
+
+          // Smooth straight taper + flared root base + subtle top collar swell where branches fork
+          const rootFlare = Math.exp(-u * 13.0) * (baseRadius * 0.92);
+          const collarSwell = Math.exp(-Math.pow((1.0 - u) * 14.0, 2)) * (topRadius * 0.24);
+          const shaftR = THREE.MathUtils.lerp(baseRadius, topRadius, Math.pow(u, 0.72)) + rootFlare + collarSwell;
+          const fluteStrength = Math.exp(-u * 9.0) * 0.16;
 
           for (let j = 0; j <= radialSegs; j++) {
             const v = j / radialSegs;
             const ang = v * Math.PI * 2;
             const ca = Math.cos(ang);
             const sa = Math.sin(ang);
-            const r = baseRadius * ringStep;
+            const rootRidge = 1.0 + fluteStrength * Math.sin(ang * rootFlutes + flutePhase);
+            const barkGroove = 1.0 + 0.025 * Math.sin(ang * 7.0 + u * 5.0 + seed);
+            const r = shaftR * rootRidge * barkGroove;
 
-            verts.push(
-              pt.x + (N.x * ca + B.x * sa) * r,
-              pt.y + (N.y * ca + B.y * sa) * r,
-              pt.z + (N.z * ca + B.z * sa) * r
-            );
-            uvs.push(v * 2.0, u * 10.0);
+            verts.push(cx + ca * r, y, cz + sa * r);
+            uvs.push(v * 2.0, u * (height * 1.35));
 
-            cTmp.copy(isRidge ? colBarkA : colBarkB);
-            if (u < 0.14) cTmp.lerp(colRoot, 1.0 - u / 0.14);
-            if (u > 0.9) cTmp.lerp(colCrownNeck, (u - 0.9) / 0.1);
+            // Warm cinnamon-tan bark gradient: grounded dark root -> sunlit shaft -> canopy-shaded neck
+            if (u < 0.16) {
+              cTmp.lerpColors(colRoot, colBarkLow, u / 0.16);
+            } else if (u < 0.65) {
+              cTmp.lerpColors(colBarkLow, colBarkMid, (u - 0.16) / 0.49);
+            } else {
+              cTmp.lerpColors(colBarkMid, colBarkHigh, (u - 0.65) / 0.35);
+            }
+            if (u > 0.88) {
+              cTmp.lerp(colForkShadow, ((u - 0.88) / 0.12) * 0.78);
+            }
+            const ridgeTint = 0.94 + 0.08 * Math.sin(ang * 4.0 + seed);
+            cTmp.multiplyScalar(ridgeTint);
             cols.push(cTmp.r, cTmp.g, cTmp.b);
           }
         }
 
         const stride = radialSegs + 1;
-        for (let i = 0; i < tubularSegs; i++) {
+        for (let i = 0; i < segsY; i++) {
           for (let j = 0; j < radialSegs; j++) {
             const a = i * stride + j;
             const b = (i + 1) * stride + j;
@@ -3367,258 +3377,404 @@
           }
         }
 
-        const geo = trackGeo(new THREE.BufferGeometry());
+        // 2. 5 short upward-forked twig prongs at the summit entering the bush underside
+        const forkCount = 5;
+        const forkSegs = 4;
+        const forkRadial = 6;
+        const forkStartY = height - 0.44;
+        const forkLen = 0.64;
+        const forkSpread = Math.max(0.28, topRadius * 3.4);
+
+        for (let f = 0; f < forkCount; f++) {
+          const fa = (f / forkCount) * Math.PI * 2 + seed * 0.91;
+          const dirX = Math.cos(fa);
+          const dirZ = Math.sin(fa);
+          // Orthonormal basis perpendicular to branch direction
+          const baseVertex = verts.length / 3;
+          const rStart = topRadius * 0.56;
+          const rEnd = topRadius * 0.22;
+
+          for (let s = 0; s <= forkSegs; s++) {
+            const t = s / forkSegs;
+            const outDist = Math.pow(t, 0.85) * forkSpread;
+            const px = dirX * outDist;
+            const py = forkStartY + t * forkLen;
+            const pz = dirZ * outDist;
+            const r = THREE.MathUtils.lerp(rStart, rEnd, t);
+
+            // Local tangent along branch
+            const tx = dirX * forkSpread;
+            const ty = forkLen;
+            const tz = dirZ * forkSpread;
+            const tLen = Math.hypot(tx, ty, tz) || 1;
+            const tnx = tx / tLen;
+            const tny = ty / tLen;
+            const tnz = tz / tLen;
+            // Side vector perpendicular to radial plane
+            const sx = -dirZ;
+            const sz = dirX;
+            // Second perpendicular vector (tangent x side)
+            const bx = -tny * sz;
+            const by = tnx * sz - tnz * sx;
+            const bz = tny * sx;
+
+            for (let j = 0; j <= forkRadial; j++) {
+              const v = j / forkRadial;
+              const ang = v * Math.PI * 2;
+              const ca = Math.cos(ang);
+              const sa = Math.sin(ang);
+              verts.push(
+                px + (sx * ca + bx * sa) * r,
+                py + (by * sa) * r,
+                pz + (sz * ca + bz * sa) * r
+              );
+              uvs.push(v, t * 1.4);
+              cTmp.lerpColors(colBarkLow, colForkShadow, 0.45 + t * 0.5);
+              cols.push(cTmp.r, cTmp.g, cTmp.b);
+            }
+          }
+
+          const fStride = forkRadial + 1;
+          for (let s = 0; s < forkSegs; s++) {
+            for (let j = 0; j < forkRadial; j++) {
+              const a = baseVertex + s * fStride + j;
+              const b = baseVertex + (s + 1) * fStride + j;
+              const c = baseVertex + (s + 1) * fStride + (j + 1);
+              const d = baseVertex + s * fStride + (j + 1);
+              indices.push(a, d, b);
+              indices.push(b, d, c);
+            }
+          }
+        }
+
+        const geo = new THREE.BufferGeometry();
         geo.setAttribute('position', new THREE.Float32BufferAttribute(verts, 3));
         geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
         geo.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3));
         geo.setIndex(indices);
         geo.computeVertexNormals();
-
-        const topPt = curve.getPointAt(1);
-        const topTan = curve.getTangentAt(1);
-        const endTiltZ = -Math.atan2(topTan.x, topTan.y);
-        return { geo, topPt, endTiltZ };
+        return track ? trackGeo(geo) : geo;
       }
 
-      // Detailed arched, ribbed 3D palm frond with central rachis spine & individual V-folded leaflets
-      function createDetailedFrondGeometry() {
-        const verts = [];
-        const cols = [];
-        const indices = [];
+      // Sculpted billowy rounded Namekian blue bush (unit radius ~1.0, merged multi-lobe crown)
+      function createNamekianBushGeometry(seed) {
+        const parts = [];
+        const mtx = new THREE.Matrix4();
+        const pos = new THREE.Vector3();
+        const quat = new THREE.Quaternion();
+        const euler = new THREE.Euler();
+        const scale = new THREE.Vector3();
 
-        const colStem = new THREE.Color('#477858');
-        const colBase = new THREE.Color('#22695e');
-        const colMid = new THREE.Color('#358a72');
-        const colTip = new THREE.Color('#64a875');
+        // Helper: create a noise-sculpted billowy foliage lobe
+        const makePuff = (r, detail, offsetSeed, sx, sy, sz) => {
+          const g = new THREE.IcosahedronGeometry(r, detail);
+          const pAttr = g.attributes.position;
+          const v = new THREE.Vector3();
+          for (let i = 0; i < pAttr.count; i++) {
+            v.fromBufferAttribute(pAttr, i);
+            const n = fbm3D(
+              v.x * 2.1 + offsetSeed * 7.3,
+              v.y * 2.1 + offsetSeed * 5.1,
+              v.z * 2.1 + offsetSeed * 3.7,
+              3
+            );
+            const disp = 1.0 + (n - 0.5) * 0.24;
+            v.multiplyScalar(disp);
+            pAttr.setXYZ(i, v.x * sx, v.y * sy, v.z * sz);
+          }
+          g.computeVertexNormals();
+          return g;
+        };
+
+        // Dense sculpted core so there are never hollow gaps between puffs
+        parts.push(makePuff(0.76, 2, seed * 1.13, 1.0, 0.96, 1.0));
+
+        // 18 overlapping billowy cloud-like foliage lobes in Fibonacci distribution
+        const puffCount = 18;
+        const goldenAngle = Math.PI * (3 - Math.sqrt(5));
+        for (let i = 0; i < puffCount; i++) {
+          const t = (i + 0.5) / puffCount;
+          // Concentrate puffs slightly fuller around mid-upper crown & softly tuck around underside neck
+          const yRaw = 1.0 - t * 1.84; // +0.95 (top) to -0.89 (lower skirt)
+          const ringR = Math.sqrt(Math.max(0.02, 1.0 - yRaw * yRaw));
+          const theta = i * goldenAngle + seed * 2.31;
+
+          const radialJitter = 0.44 + 0.14 * Math.sin(i * 2.7 + seed * 4.1);
+          const px = Math.cos(theta) * ringR * radialJitter;
+          const py = yRaw * (radialJitter * 0.96) + 0.04;
+          const pz = Math.sin(theta) * ringR * radialJitter;
+
+          // Slightly larger billowy domes on top/sides, snugger florets underneath
+          const puffR = (0.43 + 0.12 * Math.cos(i * 1.9 + seed * 3.3)) * (yRaw < -0.45 ? 0.86 : 1.0);
+          const puff = makePuff(
+            puffR,
+            1,
+            seed * 13.7 + i * 2.19,
+            1.02 + 0.08 * Math.sin(i + seed),
+            0.94 + 0.1 * Math.cos(i * 1.5 + seed),
+            1.02 + 0.08 * Math.cos(i * 0.8 + seed)
+          );
+
+          pos.set(px, py, pz);
+          euler.set(i * 0.6 + seed, theta, i * 0.4);
+          quat.setFromEuler(euler);
+          scale.set(1, 1, 1);
+          mtx.compose(pos, quat, scale);
+          puff.applyMatrix4(mtx);
+          parts.push(puff);
+        }
+
+        const merged = trackGeo(mergeGeometries(parts, false));
+        for (let i = 0; i < parts.length; i++) parts[i].dispose();
+
+        // Painterly Namekian blue vertex shading: sunlit cerulean crown -> cobalt mid -> deep indigo underside
+        const pAttr = merged.attributes.position;
+        const nAttr = merged.attributes.normal;
+        const colArr = new Float32Array(pAttr.count * 3);
+
+        const colHighlight = new THREE.Color('#47a3ea');
+        const colMidBlue = new THREE.Color('#2065b5');
+        const colDeepShadow = new THREE.Color('#0c275a');
+        const colTealAccent = new THREE.Color('#1e7ca8');
         const cTmp = new THREE.Color();
 
-        const length = 3.25;
-        const archAt = (t) => ({
-          y: Math.sin(t * Math.PI * 0.72) * 0.68 - t * t * 1.18,
-          z: t * length,
-        });
+        for (let i = 0; i < pAttr.count; i++) {
+          const vx = pAttr.getX(i);
+          const vy = pAttr.getY(i);
+          const vz = pAttr.getZ(i);
+          const ny = nAttr.getY(i);
 
-        // 1. Curved triangular-section central rachis rib spine
-        const stemSegs = 12;
-        for (let i = 0; i <= stemSegs; i++) {
-          const t = i / stemSegs;
-          const p = archAt(t);
-          const rw = THREE.MathUtils.lerp(0.048, 0.008, t);
-          const rh = THREE.MathUtils.lerp(0.045, 0.007, t);
-          verts.push(-rw, p.y, p.z);
-          verts.push(0, p.y + rh, p.z);
-          verts.push(rw, p.y, p.z);
-          cTmp.lerpColors(colStem, colMid, t * 0.6);
-          for (let k = 0; k < 3; k++) cols.push(cTmp.r, cTmp.g, cTmp.b);
+          const radial = Math.hypot(vx, vy, vz);
+          const horizR = Math.hypot(vx, vz);
 
-          if (i < stemSegs) {
-            const rA = i * 3;
-            const rB = (i + 1) * 3;
-            indices.push(rA, rB, rA + 1, rA + 1, rB, rB + 1);
-            indices.push(rA + 1, rB + 1, rA + 2, rA + 2, rB + 1, rB + 2);
+          // Vertical sunlight gradient + outward surface puff AO
+          const heightFactor = THREE.MathUtils.clamp((vy + 0.95) / 1.95, 0, 1);
+          const normalLift = THREE.MathUtils.clamp(ny * 0.5 + 0.5, 0, 1);
+          const outerAO = THREE.MathUtils.clamp((radial - 0.52) / 0.55, 0, 1);
+          const mottle = fbm3D(vx * 3.1 + seed * 5.0, vy * 3.1, vz * 3.1 + seed * 2.0, 2);
+
+          // Strong underside darkening right where the stalk meets the bush
+          const neckShadow =
+            vy < -0.18
+              ? THREE.MathUtils.clamp(1.0 - horizR / 0.78, 0, 1) *
+                THREE.MathUtils.clamp((-vy - 0.18) / 0.65, 0, 1)
+              : 0;
+
+          const lit = THREE.MathUtils.clamp(
+            heightFactor * 0.56 + normalLift * 0.24 + outerAO * 0.26 + (mottle - 0.5) * 0.16 - neckShadow * 0.62,
+            0,
+            1
+          );
+
+          if (lit < 0.48) {
+            cTmp.lerpColors(colDeepShadow, colMidBlue, lit / 0.48);
+          } else {
+            cTmp.lerpColors(colMidBlue, colHighlight, (lit - 0.48) / 0.52);
           }
+          // Subtle painterly teal-cerulean modulation on outer foliage clumps
+          cTmp.lerp(colTealAccent, THREE.MathUtils.clamp((mottle - 0.52) * 0.48, 0, 0.22));
+          if (neckShadow > 0.01) {
+            cTmp.lerp(colDeepShadow, neckShadow * 0.65);
+          }
+
+          colArr[i * 3] = cTmp.r;
+          colArr[i * 3 + 1] = cTmp.g;
+          colArr[i * 3 + 2] = cTmp.b;
         }
 
-        // 2. 16 pairs of sculpted arching ribbed leaflets radiating along both sides of the spine
-        const pairCount = 16;
-        for (let i = 0; i < pairCount; i++) {
-          const t = 0.08 + (i / (pairCount - 1)) * 0.88;
-          const p = archAt(t);
-          const span = Math.sin(Math.pow(t, 0.68) * Math.PI) * 0.72 + 0.1;
-          const bladeW = 0.072 * (0.72 + 0.45 * Math.sin(t * Math.PI));
-
-          for (const side of [-1, 1]) {
-            const baseIdx = verts.length / 3;
-            const sweepZ = span * (0.28 + t * 0.35);
-            const midX = side * span * 0.56;
-            const midY = p.y + 0.03 - span * 0.08;
-            const midZ = p.z + sweepZ * 0.45;
-            const tipX = side * span;
-            const tipY = p.y - span * 0.36;
-            const tipZ = p.z + sweepZ;
-
-            // 5 vertices per ribbed leaflet (root-front, root-back, mid-ridge, mid-edge, pointed tip)
-            verts.push(
-              side * 0.02, p.y + 0.02, p.z - bladeW * 0.45,
-              side * 0.02, p.y + 0.01, p.z + bladeW * 0.45,
-              midX, midY + 0.028, midZ - bladeW * 0.38,
-              midX, midY - 0.015, midZ + bladeW * 0.42,
-              tipX, tipY, tipZ
-            );
-
-            cTmp.lerpColors(colBase, colMid, t * 0.75);
-            cols.push(cTmp.r, cTmp.g, cTmp.b, cTmp.r, cTmp.g, cTmp.b);
-            cTmp.lerpColors(colMid, colTip, 0.45 + t * 0.35);
-            cols.push(cTmp.r, cTmp.g, cTmp.b, cTmp.r, cTmp.g, cTmp.b);
-            cTmp.copy(colTip);
-            cols.push(cTmp.r, cTmp.g, cTmp.b);
-
-            indices.push(
-              baseIdx, baseIdx + 2, baseIdx + 1,
-              baseIdx + 1, baseIdx + 2, baseIdx + 3,
-              baseIdx + 2, baseIdx + 4, baseIdx + 3
-            );
-          }
-        }
-
-        const geo = trackGeo(new THREE.BufferGeometry());
-        geo.setAttribute('position', new THREE.Float32BufferAttribute(verts, 3));
-        geo.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3));
-        geo.setIndex(indices);
-        geo.computeVertexNormals();
-        return geo;
+        merged.setAttribute('color', new THREE.BufferAttribute(colArr, 3));
+        return merged;
       }
 
-      // Sculpted ovoid coconut (LatheGeometry)
-      function createCoconutGeometry() {
-        const pts = [];
-        for (let i = 0; i <= 10; i++) {
-          const t = i / 10;
-          const ang = t * Math.PI;
-          const r = Math.sin(ang) * 0.145 * (1.0 + 0.12 * Math.sin(t * Math.PI));
-          const y = -Math.cos(ang) * 0.185;
-          pts.push(new THREE.Vector2(Math.max(0.002, r), y));
-        }
-        return trackGeo(new THREE.LatheGeometry(pts, 10));
-      }
-
-      function buildPalmTrees() {
-        const trunkMat = createStylizedMaterial({
+      function buildNamekianTrees() {
+        const stalkMat = createStylizedMaterial({
           vertexColors: true,
           roughness: 0.88,
           bumpMap: woodBumpTex,
-          bumpScale: 0.04,
-          rimFactor: 0.56,
+          bumpScale: 0.036,
+          rimFactor: 0.52,
         });
-        const frondMat = createStylizedMaterial({
+        const bushMat = createStylizedMaterial({
           vertexColors: true,
-          roughness: 0.52, // Subtle tropical leaf waxy sheen (contrasts >= 0.35 vs bark)
+          roughness: 0.58, // Soft foliage sheen (contrasts >= 0.30 vs bark)
           metalness: 0.02,
-          side: THREE.DoubleSide,
-          rimFactor: 0.68,
-        });
-        const coconutMat = createStylizedMaterial({
-          color: 0x7c503c,
-          roughness: 0.72,
-          rimFactor: 0.45,
-        });
-        const crownMat = createStylizedMaterial({
-          color: 0x5c4738,
-          roughness: 0.92,
-          rimFactor: 0.3,
+          rimFactor: 0.74,
         });
 
-        const frondGeo = createDetailedFrondGeometry();
-        const coconutGeo = createCoconutGeometry();
-        const crownHeartGeo = trackGeo(new THREE.SphereGeometry(0.24, 10, 8));
+        // Pre-build 6 distinct sculpted Namekian bush variants to keep GPU memory & startup tiny
+        const bushVariants = [];
+        for (let v = 0; v < 6; v++) {
+          bushVariants.push(createNamekianBushGeometry(1.7 + v * 3.13));
+        }
 
-        // 14 coastal palms framing the crescent cove & bluffs (clear sunset view from bonfire!)
+        // 20 tall Namekian trees in staggered-height pairs & groves framing the cove & bluffs
+        // (keeps the central sunset horizon sightline from the bonfire completely open!)
         const placements = [
-          { x: -7.8, z: -6.2, h: 6.4, lean: 0.34, dir: 0.4 },
-          { x: -11.2, z: -2.4, h: 7.5, lean: 0.4, dir: -0.2 },
-          { x: -9.5, z: 3.5, h: 6.9, lean: 0.28, dir: 1.1 },
-          { x: -14.8, z: 7.2, h: 6.5, lean: 0.36, dir: 2.2 },
-          { x: -6.8, z: 11.4, h: 7.2, lean: 0.3, dir: 2.9 },
-          { x: 0.5, z: 13.8, h: 7.0, lean: 0.34, dir: -2.5 },
-          { x: 8.6, z: -5.8, h: 6.7, lean: 0.42, dir: -0.7 },
-          { x: 11.6, z: -2.8, h: 6.0, lean: 0.32, dir: -1.1 },
-          { x: 16.5, z: 3.4, h: 6.6, lean: 0.36, dir: -1.8 },
-          { x: 18.2, z: 9.8, h: 7.2, lean: 0.38, dir: -2.4 },
-          { x: 10.2, z: 14.5, h: 6.4, lean: 0.3, dir: 3.0 },
-          { x: -16.8, z: 0.8, h: 6.1, lean: 0.4, dir: 0.7 },
-          { x: 5.4, z: 8.6, h: 6.6, lean: 0.26, dir: -2.1 },
-          { x: -3.2, z: 6.8, h: 7.6, lean: 0.24, dir: 1.5 },
+          // West cove edge staggered pair
+          { x: -7.9, z: -6.1, h: 9.4, bushR: 1.48, aspectY: 1.04, rot: 0.4 },
+          { x: -9.1, z: -5.3, h: 6.9, bushR: 1.18, aspectY: 0.98, rot: 1.9 },
+          // West mid-bluff staggered trio
+          { x: -11.3, z: -2.4, h: 11.4, bushR: 1.66, aspectY: 1.06, rot: 2.6 },
+          { x: -12.4, z: -1.4, h: 8.2, bushR: 1.28, aspectY: 1.0, rot: 0.8 },
+          { x: -9.6, z: 3.5, h: 10.2, bushR: 1.54, aspectY: 1.02, rot: 1.1 },
+          // Far west dune & ridge
+          { x: -16.6, z: 0.9, h: 9.0, bushR: 1.42, aspectY: 1.05, rot: 0.7 },
+          { x: -14.8, z: 7.2, h: 10.8, bushR: 1.58, aspectY: 1.03, rot: 2.2 },
+          { x: -13.6, z: 8.4, h: 7.4, bushR: 1.22, aspectY: 0.97, rot: 4.1 },
+          // South-west & south headland behind bonfire
+          { x: -6.8, z: 11.4, h: 11.0, bushR: 1.62, aspectY: 1.05, rot: 2.9 },
+          { x: -3.2, z: 7.0, h: 9.6, bushR: 1.44, aspectY: 1.02, rot: 1.5 },
+          { x: 0.6, z: 13.8, h: 10.6, bushR: 1.56, aspectY: 1.04, rot: 3.7 },
+          { x: 2.1, z: 14.6, h: 7.8, bushR: 1.24, aspectY: 0.99, rot: 0.5 },
+          // East cove edge staggered pair
+          { x: 8.6, z: -5.8, h: 10.4, bushR: 1.54, aspectY: 1.05, rot: 5.5 },
+          { x: 9.9, z: -4.9, h: 7.2, bushR: 1.2, aspectY: 0.98, rot: 2.3 },
+          // East headland & hillside groves
+          { x: 11.8, z: -2.6, h: 9.2, bushR: 1.42, aspectY: 1.02, rot: 5.1 },
+          { x: 5.5, z: 8.6, h: 9.8, bushR: 1.46, aspectY: 1.03, rot: 4.2 },
+          { x: 10.2, z: 14.5, h: 11.2, bushR: 1.64, aspectY: 1.05, rot: 3.0 },
+          { x: 16.5, z: 3.4, h: 10.8, bushR: 1.58, aspectY: 1.04, rot: 4.4 },
+          { x: 17.6, z: 4.7, h: 7.6, bushR: 1.22, aspectY: 0.98, rot: 1.2 },
+          { x: 18.2, z: 9.8, h: 11.8, bushR: 1.72, aspectY: 1.06, rot: 3.9 },
         ];
 
         placements.forEach((p, idx) => {
           const groundY = getTerrainHeight(p.x, p.z);
-          if (groundY < 0.6) return;
+          if (groundY < 0.58) return;
 
           const root = new THREE.Group();
-          root.position.set(p.x, groundY - 0.16, p.z);
-          root.rotation.y = p.dir;
+          // Ground stalk slightly deeper (-0.22m) so gentle wind sway never exposes the base
+          root.position.set(p.x, groundY - 0.22, p.z);
+          root.rotation.y = p.rot;
 
-          // Continuous curved spline-extruded trunk with 19 bark rings
-          const { geo: trunkGeo, topPt, endTiltZ } = createPalmTrunkGeometry(p.h, p.lean);
-          const trunkMesh = new THREE.Mesh(trunkGeo, trunkMat);
-          trunkMesh.castShadow = true;
-          trunkMesh.receiveShadow = true;
-          root.add(trunkMesh);
+          const baseR = THREE.MathUtils.clamp(0.145 + (p.h - 7.0) * 0.011, 0.14, 0.21);
+          const topR = baseR * 0.52;
+          const stalkGeo = createNamekianStalkGeometry(p.h, baseR, topR, idx * 1.37 + 0.5);
+          const stalkMesh = new THREE.Mesh(stalkGeo, stalkMat);
+          stalkMesh.castShadow = !isSoftwareGl;
+          stalkMesh.receiveShadow = true;
+          root.add(stalkMesh);
 
-          // Swaying palm crown group
+          // Billowy blue bush crown perched cleanly atop the stalk & summit forks
           const canopy = new THREE.Group();
-          canopy.position.copy(topPt);
+          canopy.position.set(0, p.h + p.bushR * 0.72, 0);
           root.add(canopy);
 
-          const crownHeart = new THREE.Mesh(crownHeartGeo, crownMat);
-          crownHeart.scale.set(1.0, 0.85, 1.0);
-          canopy.add(crownHeart);
-
-          // Merge 4 sculpted coconuts into 1 canopy draw call (56 -> 14 draw calls)
-          const nutParts = [];
-          const pMtx = new THREE.Matrix4();
-          const pPos = new THREE.Vector3();
-          const pQuat = new THREE.Quaternion();
-          const pEuler = new THREE.Euler(0, 0, 0, 'XYZ');
-          const pScale = new THREE.Vector3(1, 1, 1);
-
-          for (let c = 0; c < 4; c++) {
-            const ca = (c / 4) * Math.PI * 2 + idx * 0.5;
-            pPos.set(Math.cos(ca) * 0.22, -0.22 - (c % 2) * 0.06, Math.sin(ca) * 0.22);
-            pEuler.set(0.28, ca, 0.18, 'XYZ');
-            pQuat.setFromEuler(pEuler);
-            pScale.set(1, 1, 1);
-            pMtx.compose(pPos, pQuat, pScale);
-            const np = coconutGeo.clone();
-            np.applyMatrix4(pMtx);
-            nutParts.push(np);
-          }
-          const mergedNutsGeo = trackGeo(mergeGeometries(nutParts, false));
-          for (let i = 0; i < nutParts.length; i++) nutParts[i].dispose();
-          const nutsMesh = new THREE.Mesh(mergedNutsGeo, coconutMat);
-          canopy.add(nutsMesh);
-
-          // Merge 12 arched, ribbed 3D palm frond clusters into 1 canopy draw call (168 -> 14 draw calls)
-          const tiers = [
-            { count: 5, pitch: 0.24, scale: 1.04, offset: 0.0 },
-            { count: 4, pitch: -0.14, scale: 0.96, offset: 0.42 },
-            { count: 3, pitch: -0.52, scale: 0.78, offset: 0.95 },
-          ];
-          const frondParts = [];
-          for (const tier of tiers) {
-            for (let f = 0; f < tier.count; f++) {
-              const fa = (f / tier.count) * Math.PI * 2 + tier.offset + (idx % 5) * 0.25;
-              const fScale = tier.scale * (0.92 + ((f + idx) % 3) * 0.07) * (p.h / 6.7);
-              pPos.set(0, 0, 0);
-              pEuler.set(
-                tier.pitch + (((f + idx) % 3) - 1) * 0.06,
-                fa,
-                ((f % 2) * 2 - 1) * 0.06,
-                'YXZ'
-              );
-              pQuat.setFromEuler(pEuler);
-              pScale.setScalar(fScale);
-              pMtx.compose(pPos, pQuat, pScale);
-              const fp = frondGeo.clone();
-              fp.applyMatrix4(pMtx);
-              frondParts.push(fp);
-            }
-          }
-          const mergedFrondsGeo = trackGeo(mergeGeometries(frondParts, false));
-          for (let i = 0; i < frondParts.length; i++) frondParts[i].dispose();
-
-          const canopyFrondsMesh = new THREE.Mesh(mergedFrondsGeo, frondMat);
-          canopyFrondsMesh.castShadow = !isSoftwareGl;
-          canopyFrondsMesh.receiveShadow = true;
-          canopy.add(canopyFrondsMesh);
+          const bushGeo = bushVariants[idx % bushVariants.length];
+          const bushMesh = new THREE.Mesh(bushGeo, bushMat);
+          bushMesh.scale.set(p.bushR, p.bushR * p.aspectY, p.bushR);
+          bushMesh.rotation.y = (idx * 1.618) % (Math.PI * 2);
+          bushMesh.castShadow = !isSoftwareGl;
+          bushMesh.receiveShadow = true;
+          canopy.add(bushMesh);
 
           scene.add(root);
-          addCollider(p.x, p.z, 0.58);
-          palmTrees.push({ canopy, phase: idx * 0.85, baseRotZ: endTiltZ * 0.28 });
+          addCollider(p.x, p.z, Math.max(0.36, baseR * 2.2));
+          namekianTrees.push({
+            root,
+            canopy,
+            phase: idx * 0.78,
+            baseRotY: p.rot,
+            swayAmp: 0.008 + (p.h / 12.0) * 0.006,
+          });
         });
+
+        // Distant Namekian tree groves perched atop the massive ocean sea-stack boulders
+        // (batched into 2 horizon draw calls: 1 merged stalks mesh + 1 merged bush crowns mesh)
+        const distantPlacements = [
+          // 0: NW massive sea stack (-102, -135) — staggered trio
+          { islet: 0, dx: -2.2, dz: -0.6, h: 15.6, bushR: 2.65, aspectY: 1.05, rot: 0.6 },
+          { islet: 0, dx: 2.0, dz: 1.3, h: 11.4, bushR: 2.05, aspectY: 1.0, rot: 2.1 },
+          { islet: 0, dx: 5.2, dz: -1.6, h: 8.6, bushR: 1.65, aspectY: 0.98, rot: 4.3 },
+          // 1: NW companion sea stack (-82, -144) — lone silhouette sentinel
+          { islet: 1, dx: 0.3, dz: 0.1, h: 9.8, bushR: 1.85, aspectY: 1.03, rot: 1.4 },
+          // 2: NE massive sea stack (112, -128) — staggered quartet
+          { islet: 2, dx: -1.6, dz: 0.8, h: 16.8, bushR: 2.85, aspectY: 1.06, rot: 3.1 },
+          { islet: 2, dx: 3.1, dz: -1.2, h: 12.6, bushR: 2.25, aspectY: 1.02, rot: 0.9 },
+          { islet: 2, dx: -6.0, dz: -1.9, h: 9.5, bushR: 1.78, aspectY: 0.99, rot: 5.0 },
+          { islet: 2, dx: 6.2, dz: 2.1, h: 8.2, bushR: 1.56, aspectY: 0.97, rot: 2.4 },
+          // 4: Far west ocean boulder (-128, 24) — staggered trio
+          { islet: 4, dx: 0.8, dz: -1.4, h: 14.2, bushR: 2.45, aspectY: 1.04, rot: 1.8 },
+          { islet: 4, dx: -3.3, dz: 1.7, h: 10.4, bushR: 1.92, aspectY: 1.0, rot: 4.1 },
+          { islet: 4, dx: 4.0, dz: 2.0, h: 7.9, bushR: 1.52, aspectY: 0.98, rot: 0.3 },
+          // 5: Far east ocean boulder (126, 36) — staggered pair
+          { islet: 5, dx: -1.5, dz: 0.9, h: 14.8, bushR: 2.52, aspectY: 1.05, rot: 2.8 },
+          { islet: 5, dx: 3.2, dz: -1.4, h: 10.6, bushR: 1.95, aspectY: 1.01, rot: 5.3 },
+        ];
+
+        const rockRay = new THREE.Raycaster();
+        const rayOrigin = new THREE.Vector3();
+        const rayDown = new THREE.Vector3(0, -1, 0);
+        const dMtx = new THREE.Matrix4();
+        const dPos = new THREE.Vector3();
+        const dQuat = new THREE.Quaternion();
+        const dEuler = new THREE.Euler(0, 0, 0, 'YXZ');
+        const dScale = new THREE.Vector3();
+        const distantStalkParts = [];
+        const distantBushParts = [];
+
+        distantPlacements.forEach((dp, idx) => {
+          const entry = distantIslets[dp.islet];
+          if (!entry) return;
+          const s = entry.spec;
+          let wx = s.x + dp.dx;
+          let wz = s.z + dp.dz;
+          rayOrigin.set(wx, s.ry * 3.0 + 12, wz);
+          rockRay.set(rayOrigin, rayDown);
+          let hits = rockRay.intersectObject(entry.mesh, false);
+          if (hits.length === 0) {
+            wx = s.x;
+            wz = s.z;
+            rayOrigin.set(wx, s.ry * 3.0 + 12, wz);
+            rockRay.set(rayOrigin, rayDown);
+            hits = rockRay.intersectObject(entry.mesh, false);
+          }
+          if (hits.length === 0) return;
+
+          // Root stalk deeply (-0.75m) into the boulder crest so sloped facets never show gaps
+          const baseY = hits[0].point.y - 0.75;
+          const baseR = THREE.MathUtils.clamp(0.24 + (dp.h - 8.0) * 0.014, 0.22, 0.36);
+          const topR = baseR * 0.52;
+
+          const stalkPart = createNamekianStalkGeometry(dp.h, baseR, topR, 50.0 + idx * 1.91, false);
+          dPos.set(wx, baseY, wz);
+          dEuler.set(0, dp.rot, 0);
+          dQuat.setFromEuler(dEuler);
+          dScale.set(1, 1, 1);
+          dMtx.compose(dPos, dQuat, dScale);
+          stalkPart.applyMatrix4(dMtx);
+          distantStalkParts.push(stalkPart);
+
+          const bushPart = bushVariants[(idx + 2) % bushVariants.length].clone();
+          dPos.set(wx, baseY + dp.h + dp.bushR * 0.72, wz);
+          dEuler.set(0, (dp.rot + idx * 1.17) % (Math.PI * 2), 0);
+          dQuat.setFromEuler(dEuler);
+          dScale.set(dp.bushR, dp.bushR * dp.aspectY, dp.bushR);
+          dMtx.compose(dPos, dQuat, dScale);
+          bushPart.applyMatrix4(dMtx);
+          distantBushParts.push(bushPart);
+        });
+
+        if (distantStalkParts.length > 0) {
+          const mergedDistantStalks = trackGeo(mergeGeometries(distantStalkParts, false));
+          for (let i = 0; i < distantStalkParts.length; i++) distantStalkParts[i].dispose();
+          const distantStalksMesh = new THREE.Mesh(mergedDistantStalks, stalkMat);
+          distantStalksMesh.castShadow = false;
+          distantStalksMesh.receiveShadow = false;
+          scene.add(distantStalksMesh);
+        }
+
+        if (distantBushParts.length > 0) {
+          const mergedDistantBushes = trackGeo(mergeGeometries(distantBushParts, false));
+          for (let i = 0; i < distantBushParts.length; i++) distantBushParts[i].dispose();
+          const distantBushesMesh = new THREE.Mesh(mergedDistantBushes, bushMat);
+          distantBushesMesh.castShadow = false;
+          distantBushesMesh.receiveShadow = false;
+          scene.add(distantBushesMesh);
+        }
       }
 
-      buildPalmTrees();
+      buildNamekianTrees();
 
       // ---- C. SCULPTED COASTAL BOULDERS, OVERLOOK BENCH, DRIFTWOOD & SEASHELLS ----
       function createScallopShellGeometry() {
@@ -6238,12 +6394,14 @@
           c.position.y = c.userData.baseY + Math.sin(elapsed * 0.25 + c.userData.phase) * 0.45;
         }
 
-        // Sway palm tree canopies in the warm coastal breeze
-        for (const palm of palmTrees) {
-          const sway = Math.sin(elapsed * 1.05 + palm.phase) * 0.048;
-          const swayZ = Math.cos(elapsed * 0.78 + palm.phase * 1.3) * 0.036;
-          palm.canopy.rotation.x = sway;
-          palm.canopy.rotation.z = palm.baseRotZ + swayZ;
+        // Gently flex tall Namekian stalks & ruffle bushy crowns in the coastal breeze
+        for (const tree of namekianTrees) {
+          const swayX = Math.sin(elapsed * 0.85 + tree.phase) * tree.swayAmp;
+          const swayZ = Math.cos(elapsed * 0.64 + tree.phase * 1.27) * (tree.swayAmp * 0.82);
+          tree.root.rotation.x = swayX;
+          tree.root.rotation.z = swayZ;
+          tree.canopy.rotation.x = swayX * 1.65;
+          tree.canopy.rotation.z = swayZ * 1.65;
         }
 
         // Glide soaring seagulls during Golden Hour -> Dusk
