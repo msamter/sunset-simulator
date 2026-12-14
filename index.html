@@ -827,27 +827,138 @@
         opacity: 1;
       }
 
+      /* Mobile-only taskbar overflow button & popover (hidden on desktop) */
+      #mobile-more-btn,
+      #mobile-more-menu {
+        display: none;
+      }
+
+      .hud-bottom-dock.minimized #mobile-more-menu {
+        opacity: 0;
+        transform: translateY(16px);
+        pointer-events: none;
+        visibility: hidden;
+      }
+
       @media (max-width: 720px) {
         .hud-top-left {
           top: 14px;
           left: 14px;
+          gap: 6px;
+        }
+        .hud-brand {
+          font-size: 0.82rem;
+          letter-spacing: 0.09em;
+        }
+        .hud-phase-label {
+          font-size: 0.74rem;
         }
         .hud-top-right {
-          top: 12px;
+          top: 10px;
           right: 12px;
+          gap: 6px;
+        }
+        .hud-top-right .icon-pill-btn {
+          height: 36px;
+          padding: 0 10px;
+          gap: 0;
+        }
+        .hud-top-right .icon-pill-btn span {
+          display: none;
         }
         .dock-bar {
-          flex-wrap: wrap;
+          flex-wrap: nowrap;
+          justify-content: flex-start;
+          border-radius: 999px;
+          gap: 2px;
+          padding: 4px;
+        }
+        .dock-bar .key-hint,
+        .dock-mobile-overflow {
+          display: none !important;
+        }
+        #mobile-more-btn {
+          display: inline-flex;
+          align-items: center;
           justify-content: center;
-          border-radius: 20px;
+          width: 36px;
+          height: 36px;
+          padding: 0;
+        }
+        #mobile-more-menu {
+          display: flex;
+          flex-direction: column;
+          gap: 4px;
+          align-self: flex-end;
+          min-width: 210px;
+          max-width: 88vw;
+          padding: 8px;
+          border-radius: 18px;
+          background: var(--plum-glass-strong);
+          border: 1px solid var(--plum-border);
+          box-shadow: inset 0 1px 0 rgba(255, 240, 224, 0.14), 0 12px 28px rgba(10, 6, 22, 0.42);
+          pointer-events: none;
+          opacity: 0;
+          transform: translateY(10px);
+          visibility: hidden;
+          transition: opacity 0.2s ease, transform 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+        }
+        #mobile-more-menu.open {
+          opacity: 1;
+          transform: translateY(0);
+          visibility: visible;
+          pointer-events: auto;
+        }
+        .mobile-menu-item {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 14px;
+          width: 100%;
+          min-height: 40px;
+          padding: 0 12px;
+          border-radius: 12px;
+          border: 1px solid transparent;
+          background: transparent;
+          color: var(--cream);
+          font-family: var(--font-body);
+          font-size: 0.82rem;
+          font-weight: 500;
+          font-variant-numeric: tabular-nums;
+          cursor: pointer;
+          text-align: left;
+          white-space: nowrap;
+          transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+        }
+        .mobile-menu-item:hover,
+        .mobile-menu-item:active {
+          background: rgba(255, 224, 198, 0.09);
+        }
+        .mobile-menu-item.active {
+          background: rgba(255, 152, 108, 0.2);
+          border-color: rgba(255, 184, 134, 0.42);
+        }
+        .mobile-menu-item:focus-visible {
+          outline: 2px solid var(--gold);
+          outline-offset: 2px;
+        }
+        .mobile-menu-status {
+          font-size: 0.74rem;
+          color: var(--gold);
+          font-variant-numeric: tabular-nums;
+        }
+        .mobile-menu-divider {
+          height: 1px;
+          background: rgba(255, 210, 178, 0.14);
+          margin: 2px 6px;
         }
         .dock-btn {
           height: 36px;
           padding: 0 10px;
-          font-size: 0.74rem;
+          font-size: 0.76rem;
         }
         #context-prompt {
-          bottom: 112px;
+          bottom: 84px;
           font-size: 0.8rem;
           padding: 8px 14px;
           max-width: 92vw;
@@ -1055,6 +1166,34 @@
           </div>
         </div>
 
+        <div id="mobile-more-menu" role="menu" aria-label="More settings">
+          <button class="mobile-menu-item active" id="mobile-auto-btn" type="button" role="menuitem">
+            <span>Auto Sunset</span>
+            <span class="mobile-menu-status" id="mobile-auto-status">On</span>
+          </button>
+          <button class="mobile-menu-item" id="mobile-speed-btn" type="button" role="menuitem">
+            <span>Sunset Speed</span>
+            <span class="mobile-menu-status" id="mobile-speed-status">1&times;</span>
+          </button>
+          <button class="mobile-menu-item" id="mobile-help-btn" type="button" role="menuitem">
+            <span>Mix &amp; Controls</span>
+            <span class="mobile-menu-status">Sliders</span>
+          </button>
+          <div class="mobile-menu-divider" aria-hidden="true"></div>
+          <button class="mobile-menu-item" id="mobile-photo-btn" type="button" role="menuitem">
+            <span>Photo / Zen View</span>
+            <span class="mobile-menu-status" id="mobile-photo-status">Off</span>
+          </button>
+          <button class="mobile-menu-item active" id="mobile-mute-btn" type="button" role="menuitem">
+            <span>Sound</span>
+            <span class="mobile-menu-status" id="mobile-mute-status">On</span>
+          </button>
+          <button class="mobile-menu-item" id="mobile-reset-btn" type="button" role="menuitem">
+            <span>Reset View</span>
+            <span class="mobile-menu-status">Overlook</span>
+          </button>
+        </div>
+
         <div class="dock-bar" role="toolbar" aria-label="Sunset time and controls">
           <button class="dock-btn active" data-preset="golden" type="button">
             <span class="key-hint">1</span> Golden
@@ -1065,17 +1204,32 @@
           <button class="dock-btn" data-preset="twilight" type="button">
             <span class="key-hint">3</span> Twilight
           </button>
-          <button class="dock-btn active" id="auto-btn" data-preset="auto" type="button">
+          <button class="dock-btn active dock-mobile-overflow" id="auto-btn" data-preset="auto" type="button">
             <span class="key-hint">4</span> Auto
           </button>
-          <span class="dock-divider" aria-hidden="true"></span>
-          <button class="dock-btn" id="speed-btn" type="button" title="Toggle sunset speed (T)">
+          <span class="dock-divider dock-mobile-overflow" aria-hidden="true"></span>
+          <button class="dock-btn dock-mobile-overflow" id="speed-btn" type="button" title="Toggle sunset speed (T)">
             <span class="key-hint">T</span> <span id="speed-label">1&times;</span>
           </button>
-          <button class="dock-btn" id="help-btn" type="button" title="Atmosphere mix & controls (H)">
+          <button class="dock-btn dock-mobile-overflow" id="help-btn" type="button" title="Atmosphere mix & controls (H)">
             <span class="key-hint">H</span> Mix &amp; Keys
           </button>
-          <span class="dock-divider" aria-hidden="true"></span>
+          <span class="dock-divider dock-mobile-overflow" aria-hidden="true"></span>
+          <button
+            class="dock-btn dock-icon-btn"
+            id="mobile-more-btn"
+            type="button"
+            aria-label="More settings"
+            aria-haspopup="menu"
+            aria-expanded="false"
+            title="More settings"
+          >
+            <svg viewBox="0 0 24 24" fill="currentColor" shape-rendering="geometricPrecision" aria-hidden="true">
+              <circle cx="12" cy="5" r="2" />
+              <circle cx="12" cy="12" r="2" />
+              <circle cx="12" cy="19" r="2" />
+            </svg>
+          </button>
           <button
             class="dock-btn dock-icon-btn"
             id="minimize-dock-btn"
@@ -1177,6 +1331,18 @@
       const sliderOceanEl = document.getElementById('slider-ocean');
       const sliderFireEl = document.getElementById('slider-fire');
       const sliderBreezeEl = document.getElementById('slider-breeze');
+      const mobileMoreBtn = document.getElementById('mobile-more-btn');
+      const mobileMoreMenuEl = document.getElementById('mobile-more-menu');
+      const mobileAutoBtn = document.getElementById('mobile-auto-btn');
+      const mobileAutoStatusEl = document.getElementById('mobile-auto-status');
+      const mobileSpeedBtn = document.getElementById('mobile-speed-btn');
+      const mobileSpeedStatusEl = document.getElementById('mobile-speed-status');
+      const mobileHelpBtn = document.getElementById('mobile-help-btn');
+      const mobilePhotoBtn = document.getElementById('mobile-photo-btn');
+      const mobilePhotoStatusEl = document.getElementById('mobile-photo-status');
+      const mobileMuteBtn = document.getElementById('mobile-mute-btn');
+      const mobileMuteStatusEl = document.getElementById('mobile-mute-status');
+      const mobileResetBtn = document.getElementById('mobile-reset-btn');
 
       // Verify WebGL availability
       let renderer;
@@ -4909,6 +5075,7 @@
         dockIdleTimer: 0,
         dockHovered: false,
         controlsOpen: false,
+        mobileMenuOpen: false,
         dockMinimized: false,
         nearDiscovery: null,
 
@@ -4948,6 +5115,8 @@
             btn.classList.toggle('active', p === activeKey);
           }
         }
+        mobileAutoBtn.classList.toggle('active', state.autoAdvance);
+        mobileAutoStatusEl.textContent = state.autoAdvance ? 'On' : 'Off';
 
         if (state.timeOfDay < 0.26) phaseLabelEl.textContent = 'Golden Hour';
         else if (state.timeOfDay < 0.56) phaseLabelEl.textContent = 'Peak Sunset';
@@ -4987,6 +5156,8 @@
         speedBtn.classList.toggle('active', state.accelerated);
         mixSpeedLabelEl.textContent = state.accelerated ? 'Speed 12×' : 'Speed 1×';
         mixSpeedBtn.classList.toggle('active', state.accelerated);
+        mobileSpeedStatusEl.textContent = state.accelerated ? '12×' : '1×';
+        mobileSpeedBtn.classList.toggle('active', state.accelerated);
         updatePresetButtonsUI();
       }
 
@@ -5000,11 +5171,38 @@
         muteLabelEl.textContent = nextMuted ? 'Muted' : 'Sound';
         mixMuteLabelEl.textContent = nextMuted ? 'Sound Off' : 'Sound On';
         mixMuteBtn.classList.toggle('active', !nextMuted);
+        mobileMuteStatusEl.textContent = nextMuted ? 'Muted' : 'On';
+        mobileMuteBtn.classList.toggle('active', !nextMuted);
       }
 
       function markDockInteraction() {
         state.dockIdleTimer = 0;
         restoreDockBtn.classList.remove('idle-fade');
+      }
+
+      function setMobileMenuOpen(open) {
+        state.mobileMenuOpen = open;
+        mobileMoreMenuEl.classList.toggle('open', open);
+        mobileMoreBtn.classList.toggle('active', open);
+        mobileMoreBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+      }
+
+      function toggleMobileMenu() {
+        markActivity();
+        markDockInteraction();
+        if (state.photoMode) {
+          togglePhotoMode(false);
+        }
+        if (state.dockMinimized) {
+          toggleDockMinimized(false);
+        }
+        const nextOpen = !state.mobileMenuOpen;
+        if (nextOpen && state.controlsOpen) {
+          state.controlsOpen = false;
+          controlsPanelEl.classList.remove('open');
+          helpBtn.classList.remove('active');
+        }
+        setMobileMenuOpen(nextOpen);
       }
 
       function toggleControlsHint() {
@@ -5015,6 +5213,9 @@
         }
         if (state.dockMinimized) {
           toggleDockMinimized(false);
+        }
+        if (state.mobileMenuOpen) {
+          setMobileMenuOpen(false);
         }
         state.controlsOpen = !state.controlsOpen;
         controlsPanelEl.classList.toggle('open', state.controlsOpen);
@@ -5035,6 +5236,9 @@
           state.controlsOpen = false;
           controlsPanelEl.classList.remove('open');
           helpBtn.classList.remove('active');
+        }
+        if (state.dockMinimized && state.mobileMenuOpen) {
+          setMobileMenuOpen(false);
         }
       }
 
@@ -5076,11 +5280,16 @@
         state.photoMode = typeof forceState === 'boolean' ? forceState : !state.photoMode;
         hudEl.classList.toggle('photo-mode', state.photoMode);
         photoBtn.classList.toggle('active', state.photoMode);
+        mobilePhotoBtn.classList.toggle('active', state.photoMode);
+        mobilePhotoStatusEl.textContent = state.photoMode ? 'On' : 'Off';
         if (state.photoMode) {
           if (state.controlsOpen) {
             state.controlsOpen = false;
             controlsPanelEl.classList.remove('open');
             helpBtn.classList.remove('active');
+          }
+          if (state.mobileMenuOpen) {
+            setMobileMenuOpen(false);
           }
           if (document.pointerLockElement === renderer.domElement && document.exitPointerLock) {
             try {
@@ -5392,11 +5601,32 @@
       });
       bindHudClick(mixResetBtn, resetPlayerPosition);
       bindHudClick(helpBtn, toggleControlsHint);
+      bindHudClick(mobileMoreBtn, toggleMobileMenu);
+      bindHudClick(mobileAutoBtn, () => {
+        markDockInteraction();
+        jumpToPreset('auto');
+      });
+      bindHudClick(mobileSpeedBtn, () => {
+        markDockInteraction();
+        toggleSunsetSpeed();
+        updateContextPrompt();
+      });
+      bindHudClick(mobileHelpBtn, toggleControlsHint);
+      bindHudClick(mobilePhotoBtn, () => togglePhotoMode());
+      bindHudClick(mobileMuteBtn, () => {
+        markDockInteraction();
+        toggleMute();
+      });
+      bindHudClick(mobileResetBtn, () => {
+        setMobileMenuOpen(false);
+        resetPlayerPosition();
+      });
       bindHudClick(minimizeDockBtn, () => toggleDockMinimized(true));
       bindHudClick(restoreDockBtn, () => toggleDockMinimized(false));
       presetBtns.forEach((btn) => {
         bindHudClick(btn, () => {
           markDockInteraction();
+          if (state.mobileMenuOpen) setMobileMenuOpen(false);
           jumpToPreset(btn.dataset.preset);
         });
       });
@@ -5422,9 +5652,11 @@
         el.addEventListener('focusin', markDockInteraction, { signal: listenerSignal });
       });
 
-      // Prevent Atmosphere Mix sliders from triggering canvas click/drag look
+      // Prevent Atmosphere Mix sliders & mobile menu from triggering canvas click/drag look
       controlsPanelEl.addEventListener('mousedown', (e) => e.stopPropagation(), { signal: listenerSignal });
       controlsPanelEl.addEventListener('click', (e) => e.stopPropagation(), { signal: listenerSignal });
+      mobileMoreMenuEl.addEventListener('mousedown', (e) => e.stopPropagation(), { signal: listenerSignal });
+      mobileMoreMenuEl.addEventListener('click', (e) => e.stopPropagation(), { signal: listenerSignal });
 
       sliderTimeEl.addEventListener(
         'input',
@@ -5520,6 +5752,7 @@
             enterSunsetCove();
             return;
           }
+          if (state.mobileMenuOpen) setMobileMenuOpen(false);
           focusCanvas();
           markActivity();
           if (!state.pointerLocked && e.button === 0) {
@@ -5721,6 +5954,7 @@
             enterSunsetCove();
             return;
           }
+          if (state.mobileMenuOpen) setMobileMenuOpen(false);
           if (touchId === null && e.changedTouches.length > 0) {
             const t = e.changedTouches[0];
             touchId = t.identifier;
@@ -5811,6 +6045,9 @@
       function onResize() {
         const w = window.innerWidth;
         const h = window.innerHeight;
+        if (w > 720 && state.mobileMenuOpen) {
+          setMobileMenuOpen(false);
+        }
         const dpr = getTargetDpr();
         camera.aspect = w / h;
         camera.updateProjectionMatrix();
@@ -6311,7 +6548,7 @@
         }
 
         // Auto-minimize & fade taskbar to transparent after 4s without taskbar interaction
-        if (!state.photoMode && !state.dockHovered && !state.controlsOpen) {
+        if (!state.photoMode && !state.dockHovered && !state.controlsOpen && !state.mobileMenuOpen) {
           state.dockIdleTimer += dt;
           if (state.dockIdleTimer >= 4.0) {
             if (!state.dockMinimized) {
