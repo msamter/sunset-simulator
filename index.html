@@ -1784,10 +1784,6 @@
 
     <script type="module">
       import * as THREE from 'three';
-      import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
-      import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
-      import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
-      import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
       import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
       // =========================================================================
@@ -1911,13 +1907,19 @@
         throw new Error('WebGL initialization failed');
       }
 
+      let perfTier = 0; // 0 = full quality, 1 = direct render + DPR 1.0, 2 = shadows off
       function getTargetDpr() {
-        return isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, isTouchDevice ? 1.5 : 2);
+        if (isSoftwareGl || perfTier >= 1) return 1;
+        return Math.min(window.devicePixelRatio || 1, isTouchDevice ? 1.25 : 1.5);
       }
 
       renderer.outputColorSpace = THREE.SRGBColorSpace;
       renderer.toneMapping = THREE.ACESFilmicToneMapping;
       renderer.toneMappingExposure = 1.10;
+      renderer.autoClear = true;
+      renderer.autoClearColor = true;
+      renderer.autoClearDepth = true;
+      renderer.setClearColor(0x1a1230, 1);
       renderer.setPixelRatio(getTargetDpr());
       renderer.setSize(window.innerWidth, window.innerHeight);
       renderer.shadowMap.enabled = !isSoftwareGl;
@@ -1932,9 +1934,10 @@
       const camera = new THREE.PerspectiveCamera(
         60,
         window.innerWidth / window.innerHeight,
-        0.08,
-        780
+        0.12,
+        700
       );
+      camera.up.set(0, 1, 0);
       camera.rotation.order = 'YXZ';
       camera.updateProjectionMatrix();
 
@@ -1999,50 +2002,9 @@
       }
       buildCoastalEnvMap();
 
-      // HDR Post-Processing: EffectComposer + RenderPass + half-res UnrealBloomPass + OutputPass
-      // Safe try/catch fallback guarantees rendering never breaks if MSAA half-float RT is unsupported
-      let composer = null;
-      let composerRT = null;
-      let renderPass = null;
-      let bloomPass = null;
-      let outputPass = null;
-      if (!isSoftwareGl) {
-        try {
-          const dpr = getTargetDpr();
-          const w = window.innerWidth;
-          const h = window.innerHeight;
-          composerRT = new THREE.WebGLRenderTarget(
-            Math.max(1, Math.floor(w * dpr)),
-            Math.max(1, Math.floor(h * dpr)),
-            { type: THREE.HalfFloatType, samples: isTouchDevice ? 2 : 4 }
-          );
-          composer = new EffectComposer(renderer, composerRT);
-          composer.setPixelRatio(dpr);
-          composer.setSize(w, h);
-          renderPass = new RenderPass(scene, camera);
-          composer.addPass(renderPass);
-
-          // Half-resolution bloom yields smoother painterly glow at 75% lower GPU fill cost
-          bloomPass = new UnrealBloomPass(
-            new THREE.Vector2(Math.max(1, Math.floor(w * 0.5)), Math.max(1, Math.floor(h * 0.5))),
-            prefersReducedMotion ? 0.20 : 0.28, // restrained painterly glow
-            0.54, // soft atmospheric halo
-            0.88  // high threshold: sun, moon, flames, embers & ocean glints only
-          );
-          composer.addPass(bloomPass);
-          outputPass = new OutputPass();
-          composer.addPass(outputPass);
-        } catch {
-          if (bloomPass && bloomPass.dispose) bloomPass.dispose();
-          if (composerRT) composerRT.dispose();
-          if (composer) composer.dispose();
-          composer = null;
-          composerRT = null;
-          renderPass = null;
-          bloomPass = null;
-          outputPass = null;
-        }
-      }
+      // Direct hardware-MSAA ACES Filmic rendering directly to the default WebGL framebuffer:
+      // eliminates offscreen HalfFloat FBO ping-ponging, depth-buffer desync, and multi-pass bloom stutter
+      // while preserving full shader-native solar/lunar coronas, sky scattering, wet sand & bonfire warmth.
 
       // =========================================================================
       // 2. FULL 6-PHASE CONTINUOUS DAY-TO-NIGHT PALETTE & DYNAMIC TIME CURVE
@@ -3205,10 +3167,61 @@
         return Math.hypot(x - (ax + abx * t), z - (az + abz * t));
       }
 
-      // High-resolution sculpted island heightmap mesh with damp wet-sand shoreline sheen
+      // Exact rendered terrain mesh heightfield (populated by buildIslandTerrain for 1:1 GPU-triangle ground queries)
+      const TERRAIN_SIZE = 128;
+      const TERRAIN_SEGMENTS = 160;
+      const TERRAIN_STRIDE = TERRAIN_SEGMENTS + 1;
+      const terrainHeightGrid = new Float32Array(TERRAIN_STRIDE * TERRAIN_STRIDE);
+      let terrainGridReady = false;
+
+      // Barycentric triangle lookup matching THREE.PlaneGeometry's exact (a,b,d)/(b,c,d) quad diagonal split
+      function sampleTerrainMeshHeight(x, z) {
+        if (!terrainGridReady) return getTerrainHeight(x, z);
+        const half = TERRAIN_SIZE * 0.5;
+        const step = TERRAIN_SIZE / TERRAIN_SEGMENTS;
+        const gx = THREE.MathUtils.clamp((x + half) / step, 0, TERRAIN_SEGMENTS - 0.0001);
+        const gz = THREE.MathUtils.clamp((z + half) / step, 0, TERRAIN_SEGMENTS - 0.0001);
+        const ix = Math.floor(gx);
+        const iz = Math.floor(gz);
+        const u = gx - ix;
+        const v = gz - iz;
+        const i00 = iz * TERRAIN_STRIDE + ix;
+        const ha = terrainHeightGrid[i00];
+        const hd = terrainHeightGrid[i00 + 1];
+        const hb = terrainHeightGrid[i00 + TERRAIN_STRIDE];
+        const hc = terrainHeightGrid[i00 + TERRAIN_STRIDE + 1];
+        if (u + v <= 1.0) {
+          return ha + (hd - ha) * u + (hb - ha) * v;
+        }
+        return hc + (hb - hc) * (1.0 - u) + (hd - hc) * (1.0 - v);
+      }
+
+      // Single source of truth for ground elevation: max of exact rendered triangle height & analytical surface
+      function getGroundHeight(x, z) {
+        const meshH = sampleTerrainMeshHeight(x, z);
+        const analyticH = getTerrainHeight(x, z);
+        return meshH > analyticH ? meshH : analyticH;
+      }
+
+      // Symmetric foot-radius clearance probe (independent of camera yaw so turning head never shifts eye height)
+      function getSafeGroundHeight(x, z) {
+        const r = 0.38;
+        let maxH = getGroundHeight(x, z);
+        const h1 = getGroundHeight(x + r, z);
+        if (h1 > maxH) maxH = h1;
+        const h2 = getGroundHeight(x - r, z);
+        if (h2 > maxH) maxH = h2;
+        const h3 = getGroundHeight(x, z + r);
+        if (h3 > maxH) maxH = h3;
+        const h4 = getGroundHeight(x, z - r);
+        if (h4 > maxH) maxH = h4;
+        return maxH;
+      }
+
+      // Sculpted island heightmap mesh with damp wet-sand shoreline sheen
       function buildIslandTerrain() {
-        const size = 128;
-        const segments = 256;
+        const size = TERRAIN_SIZE;
+        const segments = TERRAIN_SEGMENTS;
         const geo = trackGeo(new THREE.PlaneGeometry(size, size, segments, segments));
         geo.rotateX(-Math.PI / 2);
 
@@ -3231,6 +3244,7 @@
           const z = pos.getZ(i);
           const h = getTerrainHeight(x, z);
           pos.setY(i, h);
+          terrainHeightGrid[i] = h;
 
           // Estimate local slope for coastal cliff stratification
           const hx = getTerrainHeight(x + 0.65, z);
@@ -3276,6 +3290,7 @@
           colors[i * 3 + 2] = tmp.b;
         }
 
+        terrainGridReady = true;
         geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
         geo.computeVertexNormals();
 
@@ -3284,6 +3299,10 @@
             vertexColors: true,
             roughness: 0.9,
             metalness: 0.02,
+            side: THREE.DoubleSide,
+            polygonOffset: true,
+            polygonOffsetFactor: 1,
+            polygonOffsetUnits: 1,
             map: sandAlbedoTex,
             bumpMap: sandBumpTex,
             bumpScale: 0.036,
@@ -3348,9 +3367,9 @@
               .replace(
                 '#include <opaque_fragment>',
                 `
-                vec3 tViewDir = normalize(vViewPosition);
-                vec3 tWorldView = normalize(cameraPosition - vTerrainWorldPos);
-                vec3 tWN = normalize(vTerrainWorldNormal);
+                vec3 tViewDir = normalize(vViewPosition + vec3(0.0, 0.0, 1e-5));
+                vec3 tWorldView = normalize(cameraPosition - vTerrainWorldPos + vec3(0.0, 1e-5, 0.0));
+                vec3 tWN = normalize(vTerrainWorldNormal + vec3(0.0, 1e-5, 0.0));
                 float tNdotV = max(0.0, dot(normalize(normal), tViewDir));
                 float tRim = pow(1.0 - tNdotV, 2.9);
 
@@ -3384,9 +3403,14 @@
               );
         };
 
+        geo.computeBoundingBox();
+        geo.computeBoundingSphere();
         const mesh = new THREE.Mesh(geo, mat);
         mesh.receiveShadow = true;
-        mesh.castShadow = !isSoftwareGl;
+        // Props/trees/rocks/bonfire cast shadows onto terrain; skipping self-shadow saves ~51k shadow-pass tris/frame
+        mesh.castShadow = false;
+        mesh.renderOrder = 0;
+        mesh.frustumCulled = false;
         scene.add(mesh);
         return mesh;
       }
@@ -3421,8 +3445,10 @@
         uFirePos: { value: new THREE.Vector3(0, 1.35, -5.25) },
         uFireColor: { value: new THREE.Color('#ff9447') },
         uFireIntensity: { value: 0.0 },
+        uHasRipples: { value: 0.0 },
         uRippleData: { value: oceanRippleBuffer },
       };
+      let lastOceanRippleAt = -999;
 
       function smoothstepScalar(edge0, edge1, x) {
         const t = Math.max(0, Math.min(1, (x - edge0) / (edge1 - edge0)));
@@ -3460,12 +3486,14 @@
         const slot = oceanRippleBuffer[nextOceanRippleIdx];
         nextOceanRippleIdx = (nextOceanRippleIdx + 1) % MAX_OCEAN_RIPPLES;
         slot.set(x, z, elapsed, strength);
+        lastOceanRippleAt = elapsed;
+        oceanUniforms.uHasRipples.value = 1.0;
       }
 
       function buildOcean() {
         // Clean circular radial disc (no square horizon corners, high detail along cove shore)
-        const rings = 104;
-        const radialSegs = 136;
+        const rings = 76;
+        const radialSegs = 104;
         const maxRadius = 350;
         const verts = [0, 0, 0];
         const indices = [];
@@ -3506,9 +3534,13 @@
             uniforms: oceanUniforms,
             transparent: true,
             depthWrite: true,
+            polygonOffset: true,
+            polygonOffsetFactor: -1,
+            polygonOffsetUnits: -1,
             vertexShader: `
               #define MAX_RIPPLES 12
               uniform float uTime;
+              uniform float uHasRipples;
               uniform vec4 uRippleData[MAX_RIPPLES];
               varying vec3 vWorldPos;
               varying vec3 vWaveNormal;
@@ -3533,25 +3565,27 @@
 
                 float h = w1 + w2 + w3 + shoreLap;
 
-                // Subtle physical vertex undulation from active stone-skip impact ripples
-                float rippleDisp = 0.0;
-                for (int i = 0; i < MAX_RIPPLES; i++) {
-                  vec4 rp = uRippleData[i];
-                  float age = uTime - rp.z;
-                  if (rp.w > 0.001 && age >= 0.0 && age < 4.2) {
-                    vec2 dVec = p.xz - rp.xy;
-                    float d2 = dot(dVec, dVec);
-                    if (d2 < 196.0) {
-                      float d = sqrt(max(d2, 0.0001));
-                      float front = age * (2.65 + rp.w * 0.45);
-                      float lag = front - d;
-                      float env = smoothstep(-0.55, 0.08, lag) * exp(-max(0.0, lag) * 0.85);
-                      float fade = (1.0 - smoothstep(1.6, 4.1, age)) / (1.0 + d * 0.28);
-                      rippleDisp += sin(lag * 5.2) * env * fade * rp.w * 0.068;
+                // Subtle physical vertex undulation from active stone-skip impact ripples (uniform early-out when idle)
+                if (uHasRipples > 0.5) {
+                  float rippleDisp = 0.0;
+                  for (int i = 0; i < MAX_RIPPLES; i++) {
+                    vec4 rp = uRippleData[i];
+                    float age = uTime - rp.z;
+                    if (rp.w > 0.001 && age >= 0.0 && age < 4.2) {
+                      vec2 dVec = p.xz - rp.xy;
+                      float d2 = dot(dVec, dVec);
+                      if (d2 < 196.0) {
+                        float d = sqrt(max(d2, 0.0001));
+                        float front = age * (2.65 + rp.w * 0.45);
+                        float lag = front - d;
+                        float env = smoothstep(-0.55, 0.08, lag) * exp(-max(0.0, lag) * 0.85);
+                        float fade = (1.0 - smoothstep(1.6, 4.1, age)) / (1.0 + d * 0.28);
+                        rippleDisp += sin(lag * 5.2) * env * fade * rp.w * 0.068;
+                      }
                     }
                   }
+                  h += clamp(rippleDisp, -0.11, 0.11);
                 }
-                h += clamp(rippleDisp, -0.11, 0.11);
                 p.y += h;
 
                 float dHdx = (0.16 * cos(ph1) * 0.16 - 0.23 * cos(ph2) * 0.10 - 0.41 * sin(ph3) * 0.042) * amp;
@@ -3583,6 +3617,7 @@
               uniform vec3 uFirePos;
               uniform vec3 uFireColor;
               uniform float uFireIntensity;
+              uniform float uHasRipples;
               uniform vec4 uRippleData[MAX_RIPPLES];
 
               varying vec3 vWorldPos;
@@ -3643,44 +3678,46 @@
                   cos(vWorldPos.x * 3.9 - vWorldPos.z * 4.8 + uTime * 3.2)
                 ) * 0.011 * microFade;
 
-                // Expanding concentric water ripples from stone skips & splashes (12-slot GPU ring buffer)
+                // Expanding concentric water ripples from stone skips & splashes (uniform early-out when idle)
                 vec2 impactGrad = vec2(0.0);
                 float impactFoam = 0.0;
                 float impactCrestLift = 0.0;
-                for (int i = 0; i < MAX_RIPPLES; i++) {
-                  vec4 rp = uRippleData[i];
-                  float age = uTime - rp.z;
-                  if (rp.w > 0.001 && age >= 0.0 && age < 4.4) {
-                    vec2 dVec = vWorldPos.xz - rp.xy;
-                    float d2 = dot(dVec, dVec);
-                    float speed = 2.65 + rp.w * 0.45;
-                    float front = age * speed;
-                    float boundR = front + 1.4;
-                    if (d2 < boundR * boundR) {
-                      float d = sqrt(max(d2, 0.0001));
-                      float lag = front - d;
-                      float envAhead = smoothstep(-0.42, 0.06, lag);
-                      float envTrail = exp(-max(0.0, lag) * 0.78);
-                      float timeFade = (1.0 - smoothstep(1.85, 4.35, age)) * smoothstep(0.0, 0.035, age);
-                      float distFade = 1.0 / (1.0 + d * 0.21);
-                      float packetAmp = rp.w * envAhead * envTrail * timeFade * distFade;
+                if (uHasRipples > 0.5) {
+                  for (int i = 0; i < MAX_RIPPLES; i++) {
+                    vec4 rp = uRippleData[i];
+                    float age = uTime - rp.z;
+                    if (rp.w > 0.001 && age >= 0.0 && age < 4.4) {
+                      vec2 dVec = vWorldPos.xz - rp.xy;
+                      float d2 = dot(dVec, dVec);
+                      float speed = 2.65 + rp.w * 0.45;
+                      float front = age * speed;
+                      float boundR = front + 1.4;
+                      if (d2 < boundR * boundR) {
+                        float d = sqrt(max(d2, 0.0001));
+                        float lag = front - d;
+                        float envAhead = smoothstep(-0.42, 0.06, lag);
+                        float envTrail = exp(-max(0.0, lag) * 0.78);
+                        float timeFade = (1.0 - smoothstep(1.85, 4.35, age)) * smoothstep(0.0, 0.035, age);
+                        float distFade = 1.0 / (1.0 + d * 0.21);
+                        float packetAmp = rp.w * envAhead * envTrail * timeFade * distFade;
 
-                      float phase = lag * 5.6;
-                      vec2 radDir = dVec / d;
-                      impactGrad += radDir * (cos(phase) * packetAmp * 0.36);
+                        float phase = lag * 5.6;
+                        vec2 radDir = dVec / d;
+                        impactGrad += radDir * (cos(phase) * packetAmp * 0.36);
 
-                      float leadWidth = 0.20 + age * 0.12;
-                      float leadRing = exp(-((d - front) * (d - front)) / (leadWidth * leadWidth));
-                      float waveCrest = smoothstep(0.28, 0.96, sin(phase));
-                      float splashCore = exp(-d2 / (0.14 + age * 0.58)) * (1.0 - smoothstep(0.06, 0.78, age)) * rp.w;
+                        float leadWidth = 0.20 + age * 0.12;
+                        float leadRing = exp(-((d - front) * (d - front)) / (leadWidth * leadWidth));
+                        float waveCrest = smoothstep(0.28, 0.96, sin(phase));
+                        float splashCore = exp(-d2 / (0.14 + age * 0.58)) * (1.0 - smoothstep(0.06, 0.78, age)) * rp.w;
 
-                      impactCrestLift += (leadRing * 0.65 + waveCrest * 0.55) * packetAmp;
-                      impactFoam += splashCore * 0.88 + leadRing * packetAmp * 0.74 + waveCrest * packetAmp * 0.32;
+                        impactCrestLift += (leadRing * 0.65 + waveCrest * 0.55) * packetAmp;
+                        impactFoam += splashCore * 0.88 + leadRing * packetAmp * 0.74 + waveCrest * packetAmp * 0.32;
+                      }
                     }
                   }
+                  impactFoam = clamp(impactFoam, 0.0, 1.0);
+                  impactCrestLift = clamp(impactCrestLift, 0.0, 1.0);
                 }
-                impactFoam = clamp(impactFoam, 0.0, 1.0);
-                impactCrestLift = clamp(impactCrestLift, 0.0, 1.0);
 
                 vec3 n = normalize(
                   vWaveNormal + vec3(ripA.x + ripB.x + ripC.x - impactGrad.x, 0.0, ripA.y + ripB.y + ripC.y - impactGrad.y)
@@ -3787,9 +3824,12 @@
           })
         );
 
+        geo.computeBoundingBox();
+        geo.computeBoundingSphere();
         const mesh = new THREE.Mesh(geo, mat);
         mesh.position.y = 0.0;
         mesh.renderOrder = 2;
+        mesh.frustumCulled = false;
         scene.add(mesh);
         return mesh;
       }
@@ -3815,7 +3855,7 @@
       };
 
       const skyDome = new THREE.Mesh(
-        trackGeo(new THREE.SphereGeometry(440, 56, 36)),
+        trackGeo(new THREE.SphereGeometry(440, 40, 24)),
         trackMat(
           new THREE.ShaderMaterial({
             uniforms: skyUniforms,
@@ -3861,14 +3901,10 @@
               }
 
               float skyFbm(vec2 p) {
-                float v = 0.0;
-                float a = 0.5;
+                float v = 0.58 * skyNoise(p);
                 mat2 rot = mat2(0.80, -0.60, 0.60, 0.80);
-                for (int i = 0; i < 3; i++) {
-                  v += a * skyNoise(p);
-                  p = rot * p * 2.04 + vec2(1.7, 9.2);
-                  a *= 0.5;
-                }
+                p = rot * p * 2.04 + vec2(1.7, 9.2);
+                v += 0.34 * skyNoise(p);
                 return v;
               }
 
@@ -3954,6 +3990,8 @@
           })
         )
       );
+      skyDome.renderOrder = -100;
+      skyDome.frustumCulled = false;
       scene.add(skyDome);
 
       // Continuous HDR Solar Disc + Soft Atmospheric Corona Shader (triggers silky restrained bloom)
@@ -3991,9 +4029,9 @@
               float limb = 1.0 - 0.16 * smoothstep(0.0, 0.64, r * r);
               vec3 discCol = mix(uSunHalo, uSunCore, 0.72 + 0.28 * limb) * 1.42;
               // Smooth continuous exponential corona melting seamlessly into the sky dome
-              float corona = exp(-max(0.0, r - 0.61) * 5.2) * (1.0 - smoothstep(0.84, 1.0, r));
-              vec3 col = mix(uSunHalo * 1.08, discCol, discEdge);
-              float alpha = max(discEdge, corona * 0.42) * uVisibility;
+              float corona = exp(-max(0.0, r - 0.61) * 4.6) * (1.0 - smoothstep(0.84, 1.0, r));
+              vec3 col = mix(uSunHalo * 1.12, discCol, discEdge);
+              float alpha = max(discEdge, corona * 0.56) * uVisibility;
               gl_FragColor = vec4(col, alpha);
               #include <tonemapping_fragment>
               #include <colorspace_fragment>
@@ -4002,6 +4040,7 @@
         })
       );
       const sunCore = new THREE.Mesh(trackGeo(new THREE.CircleGeometry(24.0, 56)), sunCoreMat);
+      sunCore.renderOrder = -75;
       sunGroup.add(sunCore);
 
       const sunRings = [];
@@ -4026,6 +4065,7 @@
           ringMat
         );
         ring.userData.baseOpacity = spec.opacity;
+        ring.renderOrder = -80;
         sunGroup.add(ring);
         sunRings.push(ring);
       }
@@ -4106,6 +4146,8 @@
         );
 
         const stars = new THREE.Points(geo, mat);
+        stars.renderOrder = -90;
+        stars.frustumCulled = false;
         scene.add(stars);
         return stars;
       }
@@ -4202,7 +4244,7 @@
         trackGeo(new THREE.CircleGeometry(CELESTIAL_DISC_RADIUS, 56)),
         moonCoreMat
       );
-      moonCore.renderOrder = 1;
+      moonCore.renderOrder = -75;
       moonGroup.add(moonCore);
 
       // Soft concentric lunar halo rings mirroring the sun's illustrated aesthetic
@@ -4228,7 +4270,7 @@
           ringMat
         );
         ring.userData.baseOpacity = spec.opacity;
-        ring.renderOrder = 0;
+        ring.renderOrder = -80;
         moonGroup.add(ring);
         moonRings.push(ring);
       }
@@ -4456,7 +4498,7 @@
       // =========================================================================
       const sunLight = new THREE.DirectionalLight(0xffd090, 2.85);
       sunLight.castShadow = !isSoftwareGl;
-      const shadowRes = isTouchDevice ? 1024 : 2048;
+      const shadowRes = isTouchDevice ? 1024 : 1536;
       sunLight.shadow.mapSize.set(shadowRes, shadowRes);
       sunLight.shadow.camera.near = 2;
       sunLight.shadow.camera.far = 152;
@@ -4517,7 +4559,7 @@
 
       // ---- A. HERO BEACHSIDE BONFIRE + CARVED RUSTIC DRIFTWOOD BENCH ----
       const BONFIRE_POS = new THREE.Vector3(0, getTerrainHeight(0, -5.25), -5.25);
-      const SEAT_POS = new THREE.Vector3(0.25, getTerrainHeight(0.25, -1.75) + 1.0, -1.75);
+      const SEAT_POS = new THREE.Vector3(0.25, getTerrainHeight(0.25, -1.75) + 1.12, -1.75);
       const STAND_EXIT_POS = new THREE.Vector3(0.35, getTerrainHeight(0.35, -0.35) + 1.7, -0.35);
 
       const fireUniforms = {
@@ -5010,14 +5052,11 @@
           fireFlamesGroup.add(flameMesh);
         }
 
-        // Warm Flickering Bonfire PointLights
-        fireLight = new THREE.PointLight(0xff8e42, 9.2, 30, 1.5);
-        fireLight.position.set(0, 1.28, 0);
+        // Warm Flickering Bonfire PointLight (paired with shader bonfire wrap-light to keep GPU PointLight count low)
+        fireLight = new THREE.PointLight(0xff8e42, 10.6, 32, 1.45);
+        fireLight.position.set(0, 1.22, 0);
         group.add(fireLight);
-
-        fireFillLight = new THREE.PointLight(0xffc070, 3.0, 13, 1.4);
-        fireFillLight.position.set(0, 0.58, 0);
-        group.add(fireFillLight);
+        fireFillLight = null;
 
         // Pooled InstancedMesh of HDR Glowing Ember Sparks with per-instance cooling gradient (triggers subtle bloom)
         const emberGeo = trackGeo(new THREE.OctahedronGeometry(0.048, 0));
@@ -5445,11 +5484,8 @@
         antennaGroup.add(rod, tip);
         root.add(antennaGroup);
 
-        // Subtle local synthwave neon glow light (off by default, eases up softly when ON)
-        const bLight = new THREE.PointLight(0xd96cff, 0, 3.8, 1.8);
-        bLight.position.set(0, 0.24, 0.24);
-        root.add(bLight);
-        boomboxVisuals.light = bLight;
+        // Emissive LEDs, EQ bars & neon trim provide crisp synthwave glow without adding a global PointLight loop
+        boomboxVisuals.light = null;
         boomboxVisuals.group = root;
 
         scene.add(root);
@@ -5896,11 +5932,8 @@
         qrMesh.position.set(0.245, 0.16, frontZ + 0.006);
         root.add(qrMesh);
 
-        // 10. Subtle shadowless screen fill glow light (brightens softly at dusk & when approached)
-        const kLight = new THREE.PointLight(0xdcecff, 0.18, 2.8, 1.8);
-        kLight.position.set(0, 0.78, frontZ + 0.24);
-        root.add(kLight);
-        kioskVisuals.light = kLight;
+        // 10. Emissive dual screens handle kiosk glow cleanly without extra per-pixel PBR PointLight overhead
+        kioskVisuals.light = null;
         kioskVisuals.group = root;
 
         scene.add(root);
@@ -6899,7 +6932,9 @@
           bDummy.updateMatrix();
           boulderMatrices[(idx + 2) % 3].push(bDummy.matrix.clone());
 
-          addCollider(b.x, b.z, b.s * 0.85);
+          addCollider(b.x, b.z, b.s * 0.88);
+          addCollider(b.x + b.s * 0.68, b.z + b.s * 0.34, b.s * 0.52);
+          addCollider(b.x - b.s * 0.58, b.z + b.s * 0.46, b.s * 0.36);
         });
 
         boulderMatrices.forEach((list, gIdx) => {
@@ -6932,7 +6967,7 @@
           rimFactor: 0.46,
         });
         const slabInst = new THREE.InstancedMesh(slabGeo, slabMat, OVERLOOK_STEPS.length);
-        slabInst.castShadow = !isSoftwareGl;
+        slabInst.castShadow = false;
         slabInst.receiveShadow = true;
         const slabDummy = new THREE.Object3D();
         const slabUp = new THREE.Vector3(0, 1, 0);
@@ -8864,7 +8899,7 @@
         lastDragY: 0,
 
         // Player spatial kinematics (eyeHeight = 1.7m on beach pathway facing bonfire & sunset)
-        pos: new THREE.Vector3(-3.4, getTerrainHeight(-3.4, 1.4) + 1.7, 1.4),
+        pos: new THREE.Vector3(-3.4, Math.max(getSafeGroundHeight(-3.4, 1.4) + 1.7, 2.4), 1.4),
         vel: new THREE.Vector3(),
         vy: 0,
         grounded: true,
@@ -8872,7 +8907,7 @@
         jumpBufferTimer: 0,
         landingDip: 0,
         yaw: -0.5,
-        pitch: -0.05,
+        pitch: -0.08,
         bobPhase: 0,
         smoothBobY: 0,
         lastStepPhase: 0,
@@ -9617,8 +9652,7 @@
         audio.playShutterClick();
 
         // Render a fresh frame synchronously before reading the WebGL drawing buffer
-        if (!isSoftwareGl && composer) composer.render();
-        else renderer.render(scene, camera);
+        renderer.render(scene, camera);
 
         const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
         const filename = `sunset-simulator-${stamp}.png`;
@@ -9651,7 +9685,7 @@
         clearAllInputs();
         const startX = -3.4;
         const startZ = 1.4;
-        const startY = Math.max(getTerrainHeight(startX, startZ) + 1.7, 2.4);
+        const startY = Math.max(getSafeGroundHeight(startX, startZ) + 1.7, 2.4);
         state.seated = false;
         state.seatBlend = 0;
         state.pos.set(startX, startY, startZ);
@@ -9663,7 +9697,7 @@
         state.landingDip = 0;
         state.smoothBobY = 0;
         state.yaw = -0.5;
-        state.pitch = -0.05;
+        state.pitch = -0.08;
         state.photoTiltDeg = 0;
         state.currentTiltRad = 0;
         state.targetFov = state.defaultFov;
@@ -9672,6 +9706,7 @@
           camera.updateProjectionMatrix();
         }
         photoTiltLabelEl.textContent = 'Tilt 0°';
+        camera.up.set(0, 1, 0);
         camera.position.copy(state.pos);
         camera.rotation.set(state.pitch, state.yaw, 0, 'YXZ');
         updateContextPrompt();
@@ -9698,7 +9733,7 @@
         } else {
           state.seated = false;
           state.pos.copy(STAND_EXIT_POS);
-          state.pos.y = getTerrainHeight(state.pos.x, state.pos.z) + 1.7;
+          state.pos.y = Math.max(getSafeGroundHeight(state.pos.x, state.pos.z) + 1.7, 2.0);
           state.vel.set(0, 0, 0);
           state.vy = 0;
           state.grounded = true;
@@ -9867,7 +9902,7 @@
         // Place player cleanly upright (eyeHeight = 1.7m) on the beach pathway overlooking the bonfire & sunset cove
         const startX = -3.4;
         const startZ = 1.4;
-        const startY = Math.max(getTerrainHeight(startX, startZ) + 1.7, 2.4);
+        const startY = Math.max(getSafeGroundHeight(startX, startZ) + 1.7, 2.4);
         state.pos.set(startX, startY, startZ);
         state.vel.set(0, 0, 0);
         state.vy = 0;
@@ -9875,7 +9910,8 @@
         state.seated = false;
         state.isDragging = false;
         state.yaw = -0.5;
-        state.pitch = -0.05;
+        state.pitch = -0.08;
+        camera.up.set(0, 1, 0);
         camera.position.copy(state.pos);
         camera.rotation.set(state.pitch, state.yaw, 0, 'YXZ');
 
@@ -9885,6 +9921,7 @@
         setElInert(hudEl, false);
         updatePresetButtonsUI();
         focusCanvas();
+        pointerLockGraceUntil = performance.now() + 180;
         requestSafePointerLock();
 
         if (isTouchDevice) {
@@ -10163,6 +10200,8 @@
         { passive: true, signal: listenerSignal }
       );
 
+      let pointerLockGraceUntil = 0;
+
       document.addEventListener(
         'pointerlockchange',
         () => {
@@ -10174,6 +10213,9 @@
           lastReticleVisible = showReticle;
           reticleEl.classList.toggle('visible', showReticle);
           if (state.pointerLocked) {
+            if (!wasLocked) {
+              pointerLockGraceUntil = performance.now() + 180;
+            }
             state.dockHovered = false;
             lookTipEl.classList.remove('visible');
           } else if (wasLocked && state.started) {
@@ -10316,18 +10358,24 @@
             }
           }
           if (state.pointerLocked) {
-            // Ignore synthetic single-event cursor-recenter jump spikes emitted by some browsers on lock acquisition
-            if (Math.abs(e.movementX) > 220 || Math.abs(e.movementY) > 220) {
+            // Discard browser synthetic pointer-recentering events right after lock acquisition or huge spikes
+            if (
+              performance.now() < pointerLockGraceUntil ||
+              !Number.isFinite(e.movementX) ||
+              !Number.isFinite(e.movementY) ||
+              Math.abs(e.movementX) > 200 ||
+              Math.abs(e.movementY) > 200
+            ) {
               return;
             }
             const sens = 0.0021;
-            const mx = THREE.MathUtils.clamp(e.movementX, -120, 120);
-            const my = THREE.MathUtils.clamp(e.movementY, -120, 120);
+            const mx = THREE.MathUtils.clamp(e.movementX, -85, 85);
+            const my = THREE.MathUtils.clamp(e.movementY, -85, 85);
             if (Math.abs(mx) > 0.2 || Math.abs(my) > 0.2) {
               state.lookIdleTimer = 0;
             }
             state.yaw -= mx * sens;
-            state.pitch = THREE.MathUtils.clamp(state.pitch - my * sens, -1.25, 1.32);
+            state.pitch = THREE.MathUtils.clamp(state.pitch - my * sens, -1.16, 1.22);
           } else if (state.isDragging) {
             // Self-heal if left mouse button was released outside the window or over a HUD control
             if ((e.buttons & 1) === 0) {
@@ -10335,15 +10383,30 @@
               markActivity();
               return;
             }
-            const dx = e.clientX - state.lastDragX;
-            const dy = e.clientY - state.lastDragY;
+            if (
+              !Number.isFinite(e.clientX) ||
+              !Number.isFinite(e.clientY) ||
+              !Number.isFinite(state.lastDragX) ||
+              !Number.isFinite(state.lastDragY)
+            ) {
+              state.lastDragX = Number.isFinite(e.clientX) ? e.clientX : 0;
+              state.lastDragY = Number.isFinite(e.clientY) ? e.clientY : 0;
+              return;
+            }
+            const rawDx = e.clientX - state.lastDragX;
+            const rawDy = e.clientY - state.lastDragY;
             state.lastDragX = e.clientX;
             state.lastDragY = e.clientY;
+            if (Math.abs(rawDx) > 200 || Math.abs(rawDy) > 200) {
+              return;
+            }
+            const dx = THREE.MathUtils.clamp(rawDx, -85, 85);
+            const dy = THREE.MathUtils.clamp(rawDy, -85, 85);
             if (Math.abs(dx) > 0.2 || Math.abs(dy) > 0.2) {
               state.lookIdleTimer = 0;
             }
             state.yaw -= dx * 0.0044;
-            state.pitch = THREE.MathUtils.clamp(state.pitch - dy * 0.0044, -1.25, 1.32);
+            state.pitch = THREE.MathUtils.clamp(state.pitch - dy * 0.0044, -1.16, 1.22);
           } else {
             markActivity();
             // Brighten Show Sundial / keep Sundial responsive as the free cursor approaches the bottom edge
@@ -10634,15 +10697,23 @@
           for (let i = 0; i < e.changedTouches.length; i++) {
             const t = e.changedTouches[i];
             if (t.identifier === touchId) {
-              const dx = t.clientX - touchLastX;
-              const dy = t.clientY - touchLastY;
+              if (!Number.isFinite(t.clientX) || !Number.isFinite(t.clientY)) {
+                break;
+              }
+              const rawDx = t.clientX - touchLastX;
+              const rawDy = t.clientY - touchLastY;
               touchLastX = t.clientX;
               touchLastY = t.clientY;
+              if (Math.abs(rawDx) > 200 || Math.abs(rawDy) > 200) {
+                break;
+              }
+              const dx = THREE.MathUtils.clamp(rawDx, -85, 85);
+              const dy = THREE.MathUtils.clamp(rawDy, -85, 85);
               if (Math.abs(dx) > 0.2 || Math.abs(dy) > 0.2) {
                 state.lookIdleTimer = 0;
               }
               state.yaw -= dx * 0.0052;
-              state.pitch = THREE.MathUtils.clamp(state.pitch - dy * 0.0052, -1.25, 1.32);
+              state.pitch = THREE.MathUtils.clamp(state.pitch - dy * 0.0052, -1.16, 1.22);
               break;
             }
           }
@@ -10731,13 +10802,6 @@
         camera.updateProjectionMatrix();
         renderer.setPixelRatio(dpr);
         renderer.setSize(w, h);
-        if (composer) {
-          composer.setPixelRatio(dpr);
-          composer.setSize(w, h);
-        }
-        if (bloomPass) {
-          bloomPass.setSize(Math.max(1, Math.floor(w * 0.5)), Math.max(1, Math.floor(h * 0.5)));
-        }
         moteUniforms.uPixelRatio.value = dpr;
       }
       window.addEventListener('resize', onResize, { signal: listenerSignal });
@@ -10883,14 +10947,15 @@
         if (_keyDir.lengthSq() > 0.0001) _keyDir.normalize();
         else _keyDir.set(0, 0.5, -0.866);
 
-        // Keep sky dome centered horizontally on camera so horizon stays perfectly level 360°
-        skyDome.position.set(camera.position.x, 0, camera.position.z);
+        // Keep sky dome centered on camera so horizon stays rock-steady at eye height across all elevations
+        skyDome.position.set(camera.position.x, camera.position.y, camera.position.z);
 
         // Position stylized sun disc + continuous HDR corona behind ocean horizon (350m) & inside sky dome (440m)
         sunGroup.position.copy(_sunDir).multiplyScalar(390);
         sunGroup.position.x += camera.position.x;
+        sunGroup.position.y += camera.position.y;
         sunGroup.position.z += camera.position.z;
-        sunGroup.lookAt(camera.position.x, 0, camera.position.z);
+        sunGroup.lookAt(camera.position);
         // Smooth horizon-sun atmospheric expansion near both Sunset and Dawn, compact overhead at Noon
         const horizonExpand = 1.0 + 0.18 * Math.exp(-Math.pow((curPalette.sunElevDeg - 5.5) / 14.0, 2));
         const sunPulse = prefersReducedMotion ? 1.0 : 1.0 + Math.sin(elapsed * 0.9) * 0.015;
@@ -10911,6 +10976,7 @@
         // Position stylized Moon at exact opposite sky distance (390m) & matching disc scale (1.65)
         moonGroup.position.copy(_moonDir).multiplyScalar(390);
         moonGroup.position.x += camera.position.x;
+        moonGroup.position.y += camera.position.y;
         moonGroup.position.z += camera.position.z;
         moonGroup.lookAt(camera.position);
         const moonPulse = prefersReducedMotion ? 1.0 : 1.0 + Math.sin(elapsed * 0.72 + 1.4) * 0.012;
@@ -10971,7 +11037,8 @@
         sunLight.color.copy(curPalette.sunLight);
         const horizonFade = smoothstepJS(-0.06, 0.06, _sunDir.y);
         sunLight.intensity = curPalette.sunIntensity * (0.28 + 0.72 * horizonFade);
-        const sunShadowsActive = !isSoftwareGl && sunLight.intensity > 0.18 && _sunDir.y > -0.025;
+        const shadowsAllowed = !isSoftwareGl && renderer.shadowMap.enabled && perfTier < 2;
+        const sunShadowsActive = shadowsAllowed && sunLight.intensity > 0.18 && _sunDir.y > -0.025;
         sunLight.castShadow = sunShadowsActive;
 
         // Dynamic counter-horizon sky bounce light keeps shaded faces richly modeled across all 6 phases
@@ -10984,7 +11051,7 @@
         moonLight.color.lerpColors(_moonLightWarm, _moonLightCool, duskMix);
         const moonEffIntensity = curPalette.moonLightIntensity * moonHorizonVis;
         moonLight.intensity = moonEffIntensity;
-        moonLight.castShadow = !isSoftwareGl && !sunShadowsActive && moonEffIntensity > 0.24;
+        moonLight.castShadow = shadowsAllowed && !sunShadowsActive && moonEffIntensity > 0.24;
 
         ambientLight.color.copy(curPalette.ambientLight);
         ambientLight.intensity = curPalette.ambientIntensity;
@@ -10998,6 +11065,9 @@
 
         // Ocean shader uniforms (sun-glint, shallow caustics, zenith/horizon Fresnel, mist & silver moonlight path)
         oceanUniforms.uTime.value = elapsed;
+        if (oceanUniforms.uHasRipples.value > 0.5 && elapsed - lastOceanRippleAt > 4.6) {
+          oceanUniforms.uHasRipples.value = 0.0;
+        }
         oceanUniforms.uShallowColor.value.copy(curPalette.oceanShallow);
         oceanUniforms.uDeepColor.value.copy(curPalette.oceanDeep);
         oceanUniforms.uSpecColor.value.copy(curPalette.oceanSpec);
@@ -11032,14 +11102,6 @@
         cloudUniforms.uMoonDir.value.copy(_moonDir);
         cloudUniforms.uMoonHalo.value.lerpColors(_moonWarmHalo, _moonCoolHalo, duskMix);
         cloudUniforms.uMoonStrength.value = moonStrength;
-
-        // Restrained day/night adaptive bloom (honors prefers-reduced-motion, never washes out Noon or text)
-        if (bloomPass) {
-          const reducedScale = prefersReducedMotion ? 0.68 : 1.0;
-          bloomPass.strength = (curPalette.bloomStrength + state.stokeEnergy * 0.11) * reducedScale;
-          bloomPass.radius = curPalette.bloomRadius;
-          bloomPass.threshold = curPalette.bloomThreshold;
-        }
 
         windAnimTime += dt * motionScale;
         rimUniforms.uWindTime.value = windAnimTime;
@@ -11108,9 +11170,11 @@
         const coalFlicker = 1.0 + slowBreath * 0.85 - flameRipple * 0.35;
 
         fireLight.intensity =
-          (6.8 * fireScale + state.stokeEnergy * (3.8 + 2.4 * curPalette.nightFactor)) * flicker;
-        fireFillLight.intensity =
-          (2.2 * fireScale + state.stokeEnergy * (1.5 + 0.95 * curPalette.nightFactor)) * coalFlicker;
+          (8.2 * fireScale + state.stokeEnergy * (4.4 + 2.8 * curPalette.nightFactor)) * flicker;
+        if (fireFillLight) {
+          fireFillLight.intensity =
+            (2.2 * fireScale + state.stokeEnergy * (1.5 + 0.95 * curPalette.nightFactor)) * coalFlicker;
+        }
 
         // Subtle organic color temperature shift between deep ember amber and incandescent golden flame
         const warmthT = THREE.MathUtils.clamp(
@@ -11119,7 +11183,9 @@
           1
         );
         fireLight.color.lerpColors(_fireColorDeep, _fireColorWarm, warmthT);
-        fireFillLight.color.lerpColors(_fireFillDeep, _fireFillWarm, warmthT * 0.85);
+        if (fireFillLight) {
+          fireFillLight.color.lerpColors(_fireFillDeep, _fireFillWarm, warmthT * 0.85);
+        }
 
         fireLight.position.x = Math.sin(fireAnimTime * 2.25) * 0.056 * flickerAmt;
         fireLight.position.y = 1.24 + slowBreath * 0.38 + state.stokeEnergy * 0.15;
@@ -11220,11 +11286,23 @@
           const angle = Math.sin(elapsed * 0.14) * 0.35;
           const camX = Math.sin(angle) * 4.4 - 1.2;
           const camZ = 1.6 + Math.cos(angle) * 0.9;
-          const camGround = getTerrainHeight(camX, camZ);
+          const camGround = getSafeGroundHeight(camX, camZ);
           const camY = Math.max(camGround + 2.25, 4.1) + Math.sin(elapsed * 0.32) * 0.12;
           camera.position.set(camX, camY, camZ);
           camera.lookAt(0, 1.85, -18);
           return;
+        }
+
+        // Self-heal any non-finite camera/player state so a browser lag spike can never clip into sky-only void
+        if (!Number.isFinite(state.yaw)) state.yaw = -0.5;
+        if (!Number.isFinite(state.pitch)) state.pitch = -0.05;
+        state.pitch = THREE.MathUtils.clamp(state.pitch, -1.16, 1.22);
+        if (!Number.isFinite(state.vy)) state.vy = 0;
+        if (!Number.isFinite(state.vel.x) || !Number.isFinite(state.vel.z)) state.vel.set(0, 0, 0);
+        if (!Number.isFinite(state.pos.x) || !Number.isFinite(state.pos.y) || !Number.isFinite(state.pos.z)) {
+          state.pos.set(-3.4, Math.max(getSafeGroundHeight(-3.4, 1.4) + 1.7, 2.4), 1.4);
+          state.grounded = true;
+          state.vy = 0;
         }
 
         // Smoothly interpolate seated vs standing blend
@@ -11318,15 +11396,21 @@
             }
           }
 
-          // Post-collision shoreline safety clamp so obstacles near water never push player past the shore
-          if (getTerrainHeight(state.pos.x, state.pos.z) < -0.35) {
+          // Post-collision shoreline & island-bounds safety clamp so player never clips off the 128x128 mesh
+          if (
+            Math.hypot(state.pos.x, state.pos.z) > 58 ||
+            getGroundHeight(state.pos.x, state.pos.z) < -0.35
+          ) {
             state.pos.x = prevX;
             state.pos.z = prevZ;
           }
 
-          // Coyote time & jump buffering (0.12s / 0.13s) for ultra-responsive jumping with zero double-jump
-          const groundY = getTerrainHeight(state.pos.x, state.pos.z);
-          const eyeTargetY = Math.max(groundY + 1.7, 1.35);
+          // Single-source-of-truth terrain mesh height + symmetric foot clearance (zero yaw-induced wobble)
+          const EYE_HEIGHT = 1.7;
+          const EYE_MARGIN = 0.06;
+          const groundY = getGroundHeight(state.pos.x, state.pos.z);
+          const safeGroundY = getSafeGroundHeight(state.pos.x, state.pos.z);
+          const eyeTargetY = Math.max(safeGroundY + EYE_HEIGHT, 1.5);
 
           if (state.grounded) {
             state.coyoteTimer = 0.12;
@@ -11346,31 +11430,36 @@
             audio.playFootstep(groundY > 2.0, 0.85);
           }
 
-          // Asymmetric gravity (crisp rise 15.4, snappy descent 19.2) & tight slope/stair terrain following
+          // Deterministic asymmetric gravity & ground contact (never oscillates above/below ground plane)
           if (!state.grounded) {
             const grav = state.vy > 0 ? 15.4 : 19.2;
             state.vy -= grav * dt;
             state.pos.y += state.vy * dt;
-            if (state.pos.y <= eyeTargetY) {
+            if (state.pos.y <= eyeTargetY && state.vy <= 0) {
               const impact = Math.min(1, Math.abs(state.vy) / 8.5);
               state.pos.y = eyeTargetY;
               state.vy = 0;
               state.grounded = true;
               if (!prefersReducedMotion && impact > 0.18) {
-                state.landingDip = -0.055 * impact;
+                state.landingDip = -0.05 * impact;
               }
               if (impact > 0.22) {
                 audio.playFootstep(groundY > 2.0, 0.75 + impact * 0.55);
               }
+            } else if (state.pos.y < eyeTargetY) {
+              // Climbing uphill on the opening ascending frame of a jump keeps eye above terrain without cancelling jump
+              state.pos.y = eyeTargetY;
             }
           } else {
-            // If stepping off a sudden drop > 0.45m, transition cleanly to airborne (coyoteTimer allows late jump)
-            if (state.pos.y - eyeTargetY > 0.45) {
+            // Only detach into airborne on true drops > 0.55m (prevents false ground-bounce on beach/stair slopes)
+            if (state.pos.y - eyeTargetY > 0.55) {
               state.grounded = false;
               state.vy = 0;
             } else {
-              state.pos.y = THREE.MathUtils.damp(state.pos.y, eyeTargetY, 26.0, dt);
-              if (state.pos.y < groundY + 1.62) state.pos.y = Math.max(groundY + 1.62, 1.35);
+              state.pos.y = THREE.MathUtils.damp(state.pos.y, eyeTargetY, 24.0, dt);
+              if (state.pos.y < eyeTargetY - 0.02) {
+                state.pos.y = eyeTargetY;
+              }
             }
           }
           state.landingDip = THREE.MathUtils.damp(state.landingDip, 0, 14.0, dt);
@@ -11389,7 +11478,7 @@
           if (actualSpeed > 0.35 && state.grounded) {
             state.bobPhase += dt * (isJogging ? 10.8 : 7.6);
             if (!prefersReducedMotion) {
-              targetBobY = Math.sin(state.bobPhase) * 0.036 * Math.min(1, actualSpeed / 3.6);
+              targetBobY = Math.sin(state.bobPhase) * 0.034 * Math.min(1, actualSpeed / 3.6);
             }
             const stepCount = Math.floor(state.bobPhase / Math.PI);
             if (stepCount !== state.lastStepPhase) {
@@ -11398,11 +11487,12 @@
             }
           } else if (!prefersReducedMotion && state.swayBlend > 0.005) {
             // Very soft idle breathing motion that gently pauses once mouse/WASD stops
-            targetBobY = Math.sin(elapsed * 0.78) * 0.009 * state.swayBlend;
+            targetBobY = Math.sin(elapsed * 0.78) * 0.008 * state.swayBlend;
           }
           state.smoothBobY = THREE.MathUtils.damp(state.smoothBobY, targetBobY, 10.5, dt);
 
-          const clampedY = Math.max(state.pos.y + state.smoothBobY + state.landingDip, groundY + 1.25);
+          const minCameraY = Math.max(safeGroundY + EYE_HEIGHT - EYE_MARGIN, 1.48);
+          const clampedY = Math.max(state.pos.y + state.smoothBobY + state.landingDip, minCameraY);
           camera.position.set(state.pos.x, clampedY, state.pos.z);
           state.currentTiltRad = THREE.MathUtils.damp(
             state.currentTiltRad,
@@ -11423,7 +11513,7 @@
           camera.position.x = THREE.MathUtils.damp(camera.position.x, SEAT_POS.x, 5.2, dt);
           camera.position.y = THREE.MathUtils.damp(camera.position.y, SEAT_POS.y + breathY, 5.2, dt);
           camera.position.z = THREE.MathUtils.damp(camera.position.z, SEAT_POS.z, 5.2, dt);
-          const seatMinY = getTerrainHeight(camera.position.x, camera.position.z) + 0.92;
+          const seatMinY = Math.max(getSafeGroundHeight(camera.position.x, camera.position.z) + 1.05, 1.45);
           if (camera.position.y < seatMinY) camera.position.y = seatMinY;
           state.currentTiltRad = THREE.MathUtils.damp(
             state.currentTiltRad,
@@ -11450,7 +11540,7 @@
         const nowNearKiosk = !state.seated && kioskDist <= 3.2;
 
         // Softly illuminate the 3D kiosk touchscreen at dusk and when approached or active
-        if (kioskVisuals.screenMat && kioskVisuals.light) {
+        if (kioskVisuals.screenMat) {
           const targetGlow = state.controlsOpen ? 1.0 : nowNearKiosk ? 0.65 : 0.0;
           kioskVisuals.glowBlend = THREE.MathUtils.damp(kioskVisuals.glowBlend, targetGlow, 5.5, dt);
           const duskLift = curPalette.nightFactor;
@@ -11458,7 +11548,9 @@
           if (kioskVisuals.upperScreenMat) {
             kioskVisuals.upperScreenMat.emissiveIntensity = 0.1 + duskLift * 0.14 + kioskVisuals.glowBlend * 0.16;
           }
-          kioskVisuals.light.intensity = 0.1 + duskLift * 0.36 + kioskVisuals.glowBlend * 0.36;
+          if (kioskVisuals.light) {
+            kioskVisuals.light.intensity = 0.1 + duskLift * 0.36 + kioskVisuals.glowBlend * 0.36;
+          }
         }
 
         // Auto-close the kiosk popup cleanly if the player walks away from the machine
@@ -11571,6 +11663,11 @@
         }
       }
 
+      // Silent zero-GC adaptive GPU performance governor (keeps camera look & movement smooth on slower GPUs)
+      let perfSampleFrames = 0;
+      let perfSampleMs = 0;
+      let perfGraceElapsed = 0;
+
       function tick() {
         rafId = 0;
         softTimerId = 0;
@@ -11583,6 +11680,29 @@
         const dt = Math.min(Math.max(rawDt, 0.001), 0.05);
         elapsed += dt;
 
+        // Measure sustained frame pacing after 2s warmup; step down GPU load silently if struggling
+        if (!isSoftwareGl && perfTier < 2 && rawDt > 0.0005 && rawDt < 0.25) {
+          perfGraceElapsed += dt;
+          if (perfGraceElapsed > 2.0) {
+            perfSampleFrames++;
+            perfSampleMs += rawDt * 1000;
+            if (perfSampleFrames >= 60) {
+              const avgMs = perfSampleMs / perfSampleFrames;
+              perfSampleFrames = 0;
+              perfSampleMs = 0;
+              if (perfTier === 0 && avgMs > 29.5) {
+                perfTier = 1;
+                onResize();
+              } else if (perfTier === 1 && avgMs > 40.0) {
+                perfTier = 2;
+                renderer.shadowMap.enabled = false;
+                sunLight.castShadow = false;
+                moonLight.castShadow = false;
+              }
+            }
+          }
+        }
+
         updatePlayer(dt);
         updateEnvironment(dt);
         updateBonfire(dt);
@@ -11593,8 +11713,7 @@
         _camRight.set(1, 0, 0).applyQuaternion(camera.quaternion);
         audio.update(dt, camera.position, _camRight, curPalette.nightAudio);
 
-        if (!isSoftwareGl && composer) composer.render();
-        else renderer.render(scene, camera);
+        renderer.render(scene, camera);
 
         if (isSoftwareGl) afterDraw(tick);
         else rafId = requestAnimationFrame(tick);
@@ -11615,7 +11734,7 @@
 
         // Skip idle per-frame work once completely powered down
         if (b < 0.002 && prevBlend < 0.002 && !state.boomboxOn) {
-          if (boomboxVisuals.light.intensity !== 0) boomboxVisuals.light.intensity = 0;
+          if (boomboxVisuals.light && boomboxVisuals.light.intensity !== 0) boomboxVisuals.light.intensity = 0;
           return;
         }
 
@@ -11656,11 +11775,14 @@
         // Power LED, neon bezel trim, and subtle sand-bounce PointLight
         boomboxVisuals.ledMat.color.lerpColors(_bbLedOff, _bbLedOn, b);
         boomboxVisuals.accentTrimMat.color.lerpColors(_bbTrimOff, _bbTrimOn, b);
-        const boomboxNightLift = 0.72 + curPalette.nightFactor * 0.44;
-        boomboxVisuals.light.intensity = (0.72 + beat * 0.26) * boomboxNightLift * b;
+        if (boomboxVisuals.light) {
+          const boomboxNightLift = 0.72 + curPalette.nightFactor * 0.44;
+          boomboxVisuals.light.intensity = (0.72 + beat * 0.26) * boomboxNightLift * b;
+        }
       }
 
-      // Initialize live lighting/shader uniforms before pre-warming shaders on hardware GPUs
+      // Position camera cleanly above terrain BEFORE initializing sky/lighting & pre-warming shaders
+      updatePlayer(0.016);
       updateEnvironment(0.016);
       updateBonfire(0.016);
       if (!isSoftwareGl) {
@@ -11696,11 +11818,6 @@
         if (moonLight.shadow && moonLight.shadow.map) {
           moonLight.shadow.map.dispose();
         }
-        if (renderPass && renderPass.dispose) renderPass.dispose();
-        if (bloomPass && bloomPass.dispose) bloomPass.dispose();
-        if (outputPass && outputPass.dispose) outputPass.dispose();
-        if (composerRT) composerRT.dispose();
-        if (composer) composer.dispose();
         scene.traverse((obj) => {
           if (obj.isInstancedMesh && typeof obj.dispose === 'function') obj.dispose();
         });
