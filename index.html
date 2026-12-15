@@ -366,6 +366,33 @@
         opacity: 1;
       }
 
+      #boombox-pill.playing {
+        gap: 6px;
+      }
+
+      #boombox-player-toggle-btn {
+        display: none;
+        min-height: 36px;
+        padding: 0 11px;
+        background: rgba(18, 15, 32, 0.88);
+        border-color: rgba(196, 140, 255, 0.44);
+        color: #f6eaff;
+        white-space: nowrap;
+        flex-shrink: 0;
+      }
+
+      #boombox-pill.playing #boombox-player-toggle-btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+      }
+
+      #boombox-player-toggle-btn[aria-expanded='true'] {
+        background: rgba(196, 140, 255, 0.24);
+        border-color: rgba(214, 166, 255, 0.72);
+        color: #fff2ff;
+      }
+
       .gallery-count-badge {
         position: absolute;
         top: -4px;
@@ -1841,7 +1868,7 @@
         position: fixed;
         bottom: calc(86px + env(safe-area-inset-bottom, 0px));
         left: 50%;
-        z-index: 35;
+        z-index: 23;
         transform: translate(-50%, 8px);
         display: inline-flex;
         align-items: center;
@@ -1863,6 +1890,13 @@
         opacity: 1;
         transform: translate(-50%, 0);
         pointer-events: auto;
+      }
+
+      #hud.achievements-open #tool-hotbar,
+      #hud.modal-open #tool-hotbar {
+        opacity: 0 !important;
+        pointer-events: none !important;
+        transform: translate(-50%, 8px) !important;
       }
 
       .tool-slot-btn {
@@ -1987,21 +2021,7 @@
         line-height: 1;
       }
 
-      /* Bottom Center Compact Dock */
-      .hud-bottom-dock {
-        position: fixed;
-        bottom: calc(20px + env(safe-area-inset-bottom, 0px));
-        left: 50%;
-        transform: translateX(-50%);
-        display: flex;
-        flex-direction: column;
-        align-items: center;
-        gap: 8px;
-        max-width: min(1080px, 96vw);
-        pointer-events: none;
-      }
-
-      /* Settings & Atmosphere Panel (opened via the bottom-right Settings icon) */
+      /* Settings & Atmosphere Panel (opened via Menu -> Sound & Settings) */
       #controls-panel {
         position: fixed;
         bottom: calc(28px + env(safe-area-inset-bottom, 0px));
@@ -2561,65 +2581,6 @@
         }
       }
 
-      #restore-dock-btn svg,
-      .dock-icon-btn svg {
-        width: 15px;
-        height: 15px;
-        flex-shrink: 0;
-      }
-
-      .dock-icon-btn {
-        padding: 0 10px;
-      }
-
-      #hud.dock-minimized #context-prompt {
-        bottom: 66px;
-      }
-
-      .dock-btn {
-        display: inline-flex;
-        align-items: center;
-        gap: 6px;
-        height: 36px;
-        padding: 0 13px;
-        border-radius: 999px;
-        border: 1px solid transparent;
-        background: transparent;
-        color: var(--muted);
-        font-family: var(--font-body);
-        font-size: 0.79rem;
-        font-weight: 500;
-        cursor: pointer;
-        transition: background 0.16s ease, color 0.16s ease, border-color 0.16s ease;
-        white-space: nowrap;
-        flex-shrink: 0;
-        font-variant-numeric: tabular-nums;
-      }
-
-      .dock-btn:hover {
-        color: var(--cream);
-        background: rgba(255, 224, 198, 0.08);
-      }
-
-      .dock-btn.active {
-        background: rgba(255, 152, 108, 0.22);
-        border-color: rgba(255, 184, 134, 0.45);
-        color: var(--cream);
-      }
-
-      .dock-btn:focus-visible {
-        outline: 2px solid var(--gold);
-        outline-offset: 2px;
-      }
-
-      .dock-divider {
-        width: 1px;
-        height: 18px;
-        background: rgba(255, 210, 178, 0.18);
-        margin: 0 4px;
-        flex-shrink: 0;
-      }
-
       /* Subtle Pointer-Lock Toast */
       #look-tip {
         position: fixed;
@@ -2706,11 +2667,6 @@
         .mix-chip-btn {
           min-height: 36px;
           padding: 0 12px;
-        }
-        .dock-btn {
-          height: 36px;
-          padding: 0 10px;
-          font-size: 0.76rem;
         }
         #context-prompt,
         #tab-tools-popup {
@@ -3603,6 +3559,17 @@
               </span>
             </span>
           </button>
+          <button
+            id="boombox-player-toggle-btn"
+            class="boombox-mini-btn"
+            type="button"
+            aria-expanded="false"
+            aria-controls="boombox-player-host"
+            aria-label="Show Synthwave Radio player"
+            title="Show or hide Synthwave Radio player"
+          >
+            Player
+          </button>
         </div>
         <button
           id="gallery-btn"
@@ -3658,6 +3625,7 @@
           <button id="main-menu-resume-btn" class="enter-btn" type="button">Return to Beach</button>
           <div class="main-menu-actions">
             <button id="main-menu-home-btn" class="mix-chip-btn" type="button">Main Menu</button>
+            <button id="main-menu-settings-btn" class="mix-chip-btn" type="button" aria-controls="controls-panel">Sound &amp; Settings</button>
             <button id="main-menu-gallery-btn" class="mix-chip-btn" type="button">Photo Gallery</button>
             <button id="main-menu-score-btn" class="mix-chip-btn" type="button" aria-controls="score-modal">Achievements</button>
           </div>
@@ -3860,7 +3828,6 @@
       const tabToolsPopupEl = document.getElementById('tab-tools-popup');
       const toolHotbarEl = document.getElementById('tool-hotbar');
       const toolSlotBtns = Array.from(document.querySelectorAll('[data-tool-slot]'));
-      const presetBtns = Array.from(document.querySelectorAll('[data-preset]'));
       const scoreValueEl = document.getElementById('score-value');
       const scoreDeltaEl = document.getElementById('score-delta');
       const achievementTrayEl = document.getElementById('achievement-tray');
@@ -3869,13 +3836,14 @@
       const achievementDetailTitleEl = document.getElementById('achievement-detail-title');
       const achievementDetailSubEl = document.getElementById('achievement-detail-sub');
       const boomboxPlayBtn = document.getElementById('boombox-play-btn');
-      const photoBtn = document.getElementById('photo-btn');
+      const boomboxPlayerToggleBtn = document.getElementById('boombox-player-toggle-btn');
       const galleryBtn = document.getElementById('gallery-btn');
       const mainMenuBtn = document.getElementById('main-menu-btn');
       const achievementsBtn = document.getElementById('achievements-btn');
       const mainMenuOverlayEl = document.getElementById('main-menu-overlay');
       const mainMenuResumeBtn = document.getElementById('main-menu-resume-btn');
       const mainMenuHomeBtn = document.getElementById('main-menu-home-btn');
+      const mainMenuSettingsBtn = document.getElementById('main-menu-settings-btn');
       const mainMenuGalleryBtn = document.getElementById('main-menu-gallery-btn');
       const mainMenuScoreBtn = document.getElementById('main-menu-score-btn');
       const levelBadgeEl = document.getElementById('level-badge');
@@ -4080,7 +4048,6 @@
       let zenLensRT = null;
       let zenLensDisabled = false;
       let zenLensVerified = false;
-      let zenLensUseFloat = true;
       const zenLensCamera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
       const zenLensScene = new THREE.Scene();
       const zenLensGeo = new THREE.PlaneGeometry(2, 2);
@@ -4192,7 +4159,6 @@
         if (!zenLensRT) {
           try {
             const canFloat =
-              zenLensUseFloat &&
               renderer.capabilities.isWebGL2 &&
               (renderer.extensions.has('EXT_color_buffer_float') ||
                 renderer.extensions.has('EXT_color_buffer_half_float'));
@@ -4244,11 +4210,6 @@
                 if (gl && gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) {
                   renderer.setRenderTarget(null);
                   disposeZenLensRT();
-                  if (zenLensUseFloat) {
-                    // Retry once with universally-supported UnsignedByteType before disabling
-                    zenLensUseFloat = false;
-                    return renderSceneFrame(blurStrength);
-                  }
                   zenLensDisabled = true;
                   renderer.render(scene, camera);
                   return;
@@ -19786,12 +19747,28 @@ float terrSandWaveField(vec2 p, float tideZone) {
           if (!dataUrl) {
             dataUrl = canvasEl.toDataURL('image/jpeg', 0.9);
           }
+          let thumbUrl = '';
+          try {
+            const thumbW = Math.min(360, srcW);
+            const thumbH = Math.max(1, Math.round((srcH * thumbW) / Math.max(1, srcW)));
+            const thumbCanvas = document.createElement('canvas');
+            thumbCanvas.width = thumbW;
+            thumbCanvas.height = thumbH;
+            const thumbCtx = thumbCanvas.getContext('2d');
+            if (thumbCtx) {
+              thumbCtx.drawImage(canvasEl, 0, 0, thumbW, thumbH);
+              thumbUrl = thumbCanvas.toDataURL('image/jpeg', 0.78);
+            }
+          } catch {
+            thumbUrl = '';
+          }
           const nowMs = Date.now();
           const phaseInfo = getPhaseInfo(state.timeOfDay);
           const phaseLabel = phaseInfo.label || 'Sunset Cove';
           const photoObj = {
             id: `photo-${nowMs}-${Math.floor(Math.random() * 10000)}`,
             dataUrl,
+            thumbUrl: thumbUrl || dataUrl,
             filename,
             subject: subject || phaseLabel,
             phase: phaseLabel,
@@ -19873,7 +19850,7 @@ float terrSandWaveField(vec2 p, float tideZone) {
 
             const img = document.createElement('img');
             img.className = 'gallery-thumb-img';
-            img.src = item.dataUrl;
+            img.src = item.thumbUrl || item.dataUrl;
             img.alt = `${phaseLabel} at ${locLabel}`;
             img.loading = 'lazy';
 
@@ -19957,14 +19934,7 @@ float terrSandWaveField(vec2 p, float tideZone) {
       }
 
       function updatePresetButtonsUI() {
-        const refTime = state.scrubbing ? state.targetTimeOfDay : state.timeOfDay;
-        const activeInfo = getPhaseInfo(refTime);
         const liveInfo = getPhaseInfo(state.timeOfDay);
-
-        for (const btn of presetBtns) {
-          btn.classList.toggle('active', btn.dataset.preset === activeInfo.key);
-        }
-
         phaseLabelEl.textContent = liveInfo.label;
         updateSundialArc(state.timeOfDay, true);
       }
@@ -20214,7 +20184,7 @@ float terrSandWaveField(vec2 p, float tideZone) {
           try {
             this.iframe.contentWindow.postMessage(
               JSON.stringify({ event: 'command', func, args }),
-              '*'
+              'https://www.youtube.com'
             );
           } catch {
             // Gracefully ignore restricted iframe postMessage
@@ -20226,7 +20196,7 @@ float terrSandWaveField(vec2 p, float tideZone) {
           try {
             this.iframe.contentWindow.postMessage(
               JSON.stringify({ event: 'listening', id: 1, channel: 'widget' }),
-              '*'
+              'https://www.youtube.com'
             );
           } catch {
             // Ignore handshake failures
@@ -20434,18 +20404,21 @@ float terrSandWaveField(vec2 p, float tideZone) {
           !menuBlocked &&
           state.seamlessHoverLook &&
           !state.pointerLocked;
+        const modalOpen =
+          state.mainMenuOpen ||
+          state.scoreModalOpen ||
+          state.tabletModalOpen ||
+          state.galleryOpen ||
+          state.controlsOpen;
         const showAchievements =
-          !state.mainMenuOpen &&
-          !state.scoreModalOpen &&
-          !state.tabletModalOpen &&
-          !state.galleryOpen &&
-          !state.controlsOpen &&
+          !modalOpen &&
           !state.photoMode &&
           state.achievementsOpen;
         hudEl.classList.toggle('touch-hud', isTouchDevice);
         hudEl.classList.toggle('hud-mouse-locked', mouseLocked);
-        hudEl.classList.toggle('tab-peek', state.tabPeekActive && !state.mainMenuOpen && !state.scoreModalOpen && !state.tabletModalOpen);
-        hudEl.classList.toggle('achievements-open', state.achievementsOpen && !state.mainMenuOpen && !state.scoreModalOpen && !state.tabletModalOpen);
+        hudEl.classList.toggle('modal-open', modalOpen);
+        hudEl.classList.toggle('tab-peek', state.tabPeekActive && !modalOpen);
+        hudEl.classList.toggle('achievements-open', showAchievements);
         mountEl.classList.toggle('seamless-look', isSeamlessLook);
         if (boomboxPillEl) {
           const unlocked = !!state.boomboxDiscovered;
@@ -20470,6 +20443,16 @@ float terrSandWaveField(vec2 p, float tideZone) {
           }
         }
         setElInert(settingsAnchorEl, !showCornerHud);
+        if (toolHotbarEl) {
+          const hideHotbar = !state.isGameStarted || modalOpen || showAchievements;
+          if (hideHotbar) {
+            toolHotbarEl.classList.remove('visible');
+          }
+          setElInert(toolHotbarEl, hideHotbar);
+        }
+        if (sundialArcWrapEl) {
+          setElInert(sundialArcWrapEl, !state.isGameStarted || modalOpen || state.photoMode);
+        }
         if (achievementTrayEl) {
           achievementTrayEl.classList.toggle('open', showAchievements);
           if (!showAchievements) {
@@ -20532,6 +20515,14 @@ float terrSandWaveField(vec2 p, float tideZone) {
         state.boomboxPlayerExpanded = expanded && state.boomboxOn;
         boomboxPlayerHostEl.classList.toggle('expanded', state.boomboxPlayerExpanded);
         setElInert(boomboxPlayerHostEl, !state.boomboxPlayerExpanded);
+        if (boomboxPlayerToggleBtn) {
+          boomboxPlayerToggleBtn.setAttribute('aria-expanded', state.boomboxPlayerExpanded ? 'true' : 'false');
+          boomboxPlayerToggleBtn.setAttribute(
+            'aria-label',
+            state.boomboxPlayerExpanded ? 'Hide Synthwave Radio player' : 'Show Synthwave Radio player'
+          );
+          boomboxPlayerToggleBtn.textContent = state.boomboxPlayerExpanded ? 'Hide' : 'Player';
+        }
         if (state.boomboxPlayerExpanded) {
           releasePointerLock();
           syncHudPointerMode();
@@ -20582,14 +20573,66 @@ float terrSandWaveField(vec2 p, float tideZone) {
         updateContextPrompt();
       }
 
+      function getActiveFocusTrapContainer() {
+        if (state.tabletModalOpen && tabletModalEl) return { el: tabletModalEl, trap: true };
+        if (state.scoreModalOpen && scoreModalEl) return { el: scoreModalEl, trap: true };
+        if (state.mainMenuOpen && mainMenuOverlayEl) return { el: mainMenuOverlayEl, trap: true };
+        if (state.galleryOpen && galleryModalEl) return { el: galleryModalEl, trap: true };
+        if (state.controlsOpen && controlsPanelEl) return { el: controlsPanelEl, trap: true };
+        if (state.achievementsOpen && achievementTrayEl) return { el: achievementTrayEl, trap: false };
+        if (state.boomboxPlayerExpanded && boomboxPlayerHostEl) return { el: boomboxPlayerHostEl, trap: false };
+        return null;
+      }
+
+      function trapFocusTabInContainer(e, container) {
+        if (!container) return false;
+        const focusables = Array.from(
+          container.querySelectorAll(
+            'button:not([disabled]), a[href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+          )
+        ).filter((node) => {
+          if (node.hidden || node.closest('[hidden], [inert]')) return false;
+          const style = window.getComputedStyle(node);
+          return style.display !== 'none' && style.visibility !== 'hidden';
+        });
+        if (focusables.length === 0) return false;
+        const first = focusables[0];
+        const last = focusables[focusables.length - 1];
+        const active = document.activeElement;
+        if (!active || !container.contains(active)) {
+          e.preventDefault();
+          try {
+            (e.shiftKey ? last : first).focus();
+          } catch {}
+          return true;
+        }
+        if (e.shiftKey && active === first) {
+          e.preventDefault();
+          try {
+            last.focus();
+          } catch {}
+          return true;
+        }
+        if (!e.shiftKey && active === last) {
+          e.preventDefault();
+          try {
+            first.focus();
+          } catch {}
+          return true;
+        }
+        return false;
+      }
+
       function setControlsOpen(open) {
         if (open === state.controlsOpen) return;
         state.controlsOpen = open;
         controlsPanelEl.classList.toggle('open', open);
         setElInert(controlsPanelEl, !open);
         if (open) {
+          dismissTabToolsPopup();
           markActivity();
           clearAllInputs();
+          state.tabPeekActive = false;
           state.seamlessHoverLook = false;
           state.wantsPointerRelock = false;
           lastHoverX = NaN;
@@ -20614,6 +20657,13 @@ float terrSandWaveField(vec2 p, float tideZone) {
           }
           releasePointerLock();
           syncHudPointerMode();
+          if (mixCloseBtn) {
+            try {
+              mixCloseBtn.focus();
+            } catch {
+              // Ignore focus errors in sandboxed iframes
+            }
+          }
         } else {
           maybeRestoreAfterOverlayClose();
         }
@@ -20670,6 +20720,13 @@ float terrSandWaveField(vec2 p, float tideZone) {
           renderGalleryModal();
           releasePointerLock();
           syncHudPointerMode();
+          if (galleryCloseBtn) {
+            try {
+              galleryCloseBtn.focus();
+            } catch {
+              // Ignore focus errors in sandboxed iframes
+            }
+          }
         } else {
           maybeRestoreAfterOverlayClose();
         }
@@ -20894,7 +20951,7 @@ float terrSandWaveField(vec2 p, float tideZone) {
             const cell = document.createElement('div');
             cell.className = 'tablet-thumb-item';
             const img = document.createElement('img');
-            img.src = photo.dataUrl;
+            img.src = photo.thumbUrl || photo.dataUrl;
             img.alt = photo.subject ? `${photo.subject} photo` : 'Gallery photo';
             img.loading = 'lazy';
             cell.appendChild(img);
@@ -21066,7 +21123,16 @@ float terrSandWaveField(vec2 p, float tideZone) {
 
       function startTabPeek() {
         dismissTabToolsPopup();
-        if (state.mainMenuOpen || state.scoreModalOpen || state.tabletModalOpen || state.tabPeekActive) return;
+        if (
+          state.mainMenuOpen ||
+          state.scoreModalOpen ||
+          state.tabletModalOpen ||
+          state.galleryOpen ||
+          state.controlsOpen ||
+          state.tabPeekActive
+        ) {
+          return;
+        }
         state.wasLockedBeforeTab =
           state.wasLockedBeforeTab ||
           state.pointerLocked ||
@@ -21216,10 +21282,6 @@ float terrSandWaveField(vec2 p, float tideZone) {
         if (hudEl) {
           hudEl.classList.toggle('photo-mode', state.photoMode);
         }
-        if (photoBtn) {
-          photoBtn.classList.toggle('active', state.photoMode);
-          photoBtn.setAttribute('aria-pressed', state.photoMode ? 'true' : 'false');
-        }
         if (mixPhotoBtn) {
           mixPhotoBtn.classList.toggle('active', state.photoMode);
           mixPhotoBtn.setAttribute('aria-pressed', state.photoMode ? 'true' : 'false');
@@ -21290,7 +21352,17 @@ float terrSandWaveField(vec2 p, float tideZone) {
       }
 
       function showToolHotbarBriefly() {
-        if (!toolHotbarEl) return;
+        if (
+          !toolHotbarEl ||
+          state.achievementsOpen ||
+          state.mainMenuOpen ||
+          state.scoreModalOpen ||
+          state.tabletModalOpen ||
+          state.galleryOpen ||
+          state.controlsOpen
+        ) {
+          return;
+        }
         toolHotbarEl.classList.add('visible');
         clearTimeout(toolHotbarTimer);
         toolHotbarTimer = window.setTimeout(() => {
@@ -21454,6 +21526,7 @@ float terrSandWaveField(vec2 p, float tideZone) {
         const startX = -3.4;
         const startZ = 1.4;
         const startY = Math.max(getSafeGroundHeight(startX, startZ) + 1.7, 2.4);
+        const wasInKayak = state.inKayak;
         state.seated = false;
         state.seatTarget = 'bonfire';
         state.seatBlend = 0;
@@ -21461,6 +21534,18 @@ float terrSandWaveField(vec2 p, float tideZone) {
         coastalVessels.kayakSpeed = 0;
         coastalVessels.kayakAngVel = 0;
         coastalVessels.paddleBlend = 0;
+        const kayakPierDist = Math.hypot(
+          coastalVessels.kayakX - PIER_KAYAK_LAUNCH_POS.x,
+          coastalVessels.kayakZ - PIER_KAYAK_LAUNCH_POS.z
+        );
+        if (
+          wasInKayak ||
+          (kayakPierDist > 6.2 && !findNearbyBeachExit(coastalVessels.kayakX, coastalVessels.kayakZ, _kayakExitCheck))
+        ) {
+          coastalVessels.kayakX = KAYAK_HOME_POS.x;
+          coastalVessels.kayakZ = KAYAK_HOME_POS.z;
+          coastalVessels.kayakHeading = KAYAK_HOME_HEADING;
+        }
         state.pos.set(startX, startY, startZ);
         state.vel.set(0, 0, 0);
         state.vy = 0;
@@ -21870,8 +21955,11 @@ float terrSandWaveField(vec2 p, float tideZone) {
           toggleBoombox();
         });
       }
-      if (photoBtn) {
-        bindHudClick(photoBtn, () => togglePhotoMode());
+      if (boomboxPlayerToggleBtn) {
+        bindHudClick(boomboxPlayerToggleBtn, () => {
+          if (!state.boomboxOn) return;
+          setBoomboxPlayerExpanded(!state.boomboxPlayerExpanded);
+        });
       }
       if (galleryBtn) {
         bindHudClick(galleryBtn, () => toggleGalleryModal());
@@ -21978,8 +22066,6 @@ float terrSandWaveField(vec2 p, float tideZone) {
       bindHudClick(mixMuteBtn, toggleMute);
       bindHudClick(mixBoomboxBtn, () => toggleBoombox());
       bindHudClick(boomboxPlayerCloseBtn, () => setBoomboxPlayerExpanded(false));
-      boomboxPillEl.addEventListener('mousedown', (e) => e.stopPropagation(), { signal: listenerSignal });
-      boomboxPlayerHostEl.addEventListener('mousedown', (e) => e.stopPropagation(), { signal: listenerSignal });
       window.addEventListener('message', (e) => boomboxRadio.handleMessage(e), { signal: listenerSignal });
       bindHudClick(mixSpeedBtn, () => {
         toggleSunsetSpeed();
@@ -22005,11 +22091,6 @@ float terrSandWaveField(vec2 p, float tideZone) {
       }
       bindHudClick(mixResetBtn, resetPlayerPosition);
       bindHudClick(mixCloseBtn, () => setControlsOpen(false));
-      presetBtns.forEach((btn) => {
-        bindHudClick(btn, () => {
-          jumpToPreset(btn.dataset.preset);
-        });
-      });
       sundialSlotBtns.forEach((btn) => {
         if (!btn) return;
         bindHudClick(btn, () => {
@@ -22145,6 +22226,11 @@ float terrSandWaveField(vec2 p, float tideZone) {
           setMainMenuOpen(true, true);
         });
       }
+      if (mainMenuSettingsBtn) {
+        bindHudClick(mainMenuSettingsBtn, () => {
+          setControlsOpen(true);
+        });
+      }
       if (mainMenuGalleryBtn) {
         bindHudClick(mainMenuGalleryBtn, () => {
           setGalleryOpen(true);
@@ -22157,7 +22243,8 @@ float terrSandWaveField(vec2 p, float tideZone) {
       }
       if (scoreModalCloseBtn) {
         bindHudClick(scoreModalCloseBtn, () => {
-          setMainMenuOpen(true);
+          setScoreModalOpen(false);
+          focusCanvas();
         });
       }
       if (scoreModalEl) {
@@ -22846,11 +22933,18 @@ float terrSandWaveField(vec2 p, float tideZone) {
             keyChars['shift'] = true;
           }
 
-          // Hold TAB to show the Sundial & bottom-right tools HUD; release TAB to minimize it again
+          // Hold TAB to show the Sundial & bottom-right tools HUD during gameplay; preserve Tab focus inside open modals/panels
           if (e.code === 'Tab' || e.key === 'Tab') {
+            const activeOverlay = getActiveFocusTrapContainer();
+            if (activeOverlay) {
+              if (activeOverlay.trap) {
+                trapFocusTabInContainer(e, activeOverlay.el);
+              }
+              return;
+            }
             e.preventDefault();
             dismissTabToolsPopup();
-            if (!e.repeat && !state.mainMenuOpen && !state.scoreModalOpen) {
+            if (!e.repeat) {
               startTabPeek();
             }
             return;
@@ -23056,8 +23150,10 @@ float terrSandWaveField(vec2 p, float tideZone) {
         'keyup',
         (e) => {
           if (e.code === 'Tab' || e.key === 'Tab') {
-            e.preventDefault();
-            endTabPeek();
+            if (state.tabPeekActive) {
+              e.preventDefault();
+              endTabPeek();
+            }
             return;
           }
           if (e.code) keys[e.code] = false;
@@ -23326,8 +23422,8 @@ float terrSandWaveField(vec2 p, float tideZone) {
       );
 
       function onResize() {
-        const w = window.innerWidth;
-        const h = window.innerHeight;
+        const w = Math.max(1, window.innerWidth || 1);
+        const h = Math.max(1, window.innerHeight || 1);
         if (w > 720 && state.mobileMenuOpen) {
           setMobileMenuOpen(false);
         }
@@ -23369,7 +23465,6 @@ float terrSandWaveField(vec2 p, float tideZone) {
         () => {
           isContextLost = false;
           zenLensDisabled = false;
-          zenLensUseFloat = true;
           disposeZenLensRT();
           disposableTextures.forEach((t) => {
             t.needsUpdate = true;
@@ -24969,10 +25064,25 @@ float terrSandWaveField(vec2 p, float tideZone) {
         lookTipEl.classList.add('visible');
         clearTimeout(tipTimeout);
         tipTimeout = window.setTimeout(() => lookTipEl.classList.remove('visible'), 4200);
-        showTabToolsPopup();
         if (!isTouchDevice) {
+          showTabToolsPopup();
           state.wantsPointerRelock = true;
           requestSafePointerLock();
+        }
+      }
+
+      if (isTouchDevice) {
+        const mainMenuHintEl = mainMenuOverlayEl ? mainMenuOverlayEl.querySelector('.main-menu-hint') : null;
+        if (mainMenuHintEl) {
+          mainMenuHintEl.textContent = 'Use bottom-right icons for tools · Tap outside to resume';
+        }
+        const galleryEmptyTextEl = galleryEmptyEl ? galleryEmptyEl.querySelector('p') : null;
+        if (galleryEmptyTextEl) {
+          galleryEmptyTextEl.textContent =
+            'No sunset photos saved yet. Open Camera mode and tap to snap a view for your simulator gallery.';
+        }
+        if (achievementDetailSubEl) {
+          achievementDetailSubEl.textContent = 'Tap a badge to inspect';
         }
       }
 
@@ -24996,6 +25106,13 @@ float terrSandWaveField(vec2 p, float tideZone) {
       if (hudEl) {
         hudEl.classList.add('pre-start');
         setElInert(hudEl, true);
+      }
+      if (startGameBtn) {
+        try {
+          startGameBtn.focus({ preventScroll: true });
+        } catch {
+          // Ignore focus errors in sandboxed iframes
+        }
       }
 
       // Position camera cleanly above terrain BEFORE initializing sky/lighting & pre-warming shaders
@@ -25051,12 +25168,28 @@ float terrSandWaveField(vec2 p, float tideZone) {
         if (moonLight.shadow && moonLight.shadow.map) {
           moonLight.shadow.map.dispose();
         }
+        const geoSet = new Set(disposableGeometries);
+        const matSet = new Set(disposableMaterials);
         scene.traverse((obj) => {
           if (obj.isInstancedMesh && typeof obj.dispose === 'function') obj.dispose();
+          if (obj.geometry) geoSet.add(obj.geometry);
+          if (obj.material) {
+            if (Array.isArray(obj.material)) {
+              for (let i = 0; i < obj.material.length; i++) {
+                if (obj.material[i]) matSet.add(obj.material[i]);
+              }
+            } else {
+              matSet.add(obj.material);
+            }
+          }
         });
         disposableTextures.forEach((t) => t.dispose());
-        disposableGeometries.forEach((g) => g.dispose());
-        disposableMaterials.forEach((m) => m.dispose());
+        geoSet.forEach((g) => {
+          if (typeof g.dispose === 'function') g.dispose();
+        });
+        matSet.forEach((m) => {
+          if (typeof m.dispose === 'function') m.dispose();
+        });
         disposableTextures.length = 0;
         disposableGeometries.length = 0;
         disposableMaterials.length = 0;
