@@ -9,11 +9,13 @@ coverage/
 
 # Private assets, screenshots, images, and local tool config (do not push to GitHub)
 public/assets/
+public/assets/aistudio/
 public/screenshots/
 public/images/
 screenshots/
 images/
 *screenshot*
+*Screenshot*
 *.jfif
 public/*.png
 public/*.jpg
