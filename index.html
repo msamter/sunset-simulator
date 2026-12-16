@@ -366,33 +366,6 @@
         opacity: 1;
       }
 
-      #boombox-pill.playing {
-        gap: 6px;
-      }
-
-      #boombox-player-toggle-btn {
-        display: none;
-        min-height: 36px;
-        padding: 0 11px;
-        background: rgba(18, 15, 32, 0.88);
-        border-color: rgba(196, 140, 255, 0.44);
-        color: #f6eaff;
-        white-space: nowrap;
-        flex-shrink: 0;
-      }
-
-      #boombox-pill.playing #boombox-player-toggle-btn {
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-      }
-
-      #boombox-player-toggle-btn[aria-expanded='true'] {
-        background: rgba(196, 140, 255, 0.24);
-        border-color: rgba(214, 166, 255, 0.72);
-        color: #fff2ff;
-      }
-
       .gallery-count-badge {
         position: absolute;
         top: -4px;
@@ -1799,6 +1772,7 @@
       }
 
       #hud.tab-peek .hud-tab-only,
+      #hud.escape-hud #settings-anchor,
       #hud.touch-hud .hud-tab-only,
       #hud.achievements-open #settings-anchor {
         opacity: 1;
@@ -2860,7 +2834,7 @@
         }
         #boombox-pill.playing #boombox-play-btn .boombox-expand-body,
         #boombox-play-btn.active .boombox-expand-body {
-          max-width: min(140px, max(0px, calc(100vw - 296px)));
+          max-width: min(176px, max(0px, calc(100vw - 230px)));
         }
         .gallery-card,
         .score-modal-card {
@@ -3559,17 +3533,6 @@
               </span>
             </span>
           </button>
-          <button
-            id="boombox-player-toggle-btn"
-            class="boombox-mini-btn"
-            type="button"
-            aria-expanded="false"
-            aria-controls="boombox-player-host"
-            aria-label="Show Synthwave Radio player"
-            title="Show or hide Synthwave Radio player"
-          >
-            Player
-          </button>
         </div>
         <button
           id="gallery-btn"
@@ -3836,7 +3799,6 @@
       const achievementDetailTitleEl = document.getElementById('achievement-detail-title');
       const achievementDetailSubEl = document.getElementById('achievement-detail-sub');
       const boomboxPlayBtn = document.getElementById('boombox-play-btn');
-      const boomboxPlayerToggleBtn = document.getElementById('boombox-player-toggle-btn');
       const galleryBtn = document.getElementById('gallery-btn');
       const mainMenuBtn = document.getElementById('main-menu-btn');
       const achievementsBtn = document.getElementById('achievements-btn');
@@ -17801,6 +17763,7 @@ float terrSandWaveField(vec2 p, float tideZone) {
         dockIdleTimer: 0,
         dockHovered: false,
         tabPeekActive: false,
+        escapeHudOpen: false,
         dockOpenedByTab: false,
         wasLockedBeforeTab: false,
         wantsPointerRelock: false,
@@ -20381,11 +20344,20 @@ float terrSandWaveField(vec2 p, float tideZone) {
         },
       };
 
+      let escapeHudOpenedAt = 0;
+      let escapeHudDismissedAt = 0;
+      let programmaticPointerUnlockUntil = 0;
+
       function syncHudPointerMode() {
-        const mouseLocked = !isTouchDevice && !state.tabPeekActive && !state.achievementsOpen && !state.tabletModalOpen;
+        const mouseLocked =
+          !isTouchDevice &&
+          !state.tabPeekActive &&
+          !state.escapeHudOpen &&
+          !state.achievementsOpen &&
+          !state.tabletModalOpen;
         const showCornerHud =
           state.isGameStarted &&
-          (isTouchDevice || state.tabPeekActive || state.achievementsOpen) &&
+          (isTouchDevice || state.tabPeekActive || state.escapeHudOpen || state.achievementsOpen) &&
           !state.mainMenuOpen &&
           !state.scoreModalOpen &&
           !state.tabletModalOpen;
@@ -20401,6 +20373,7 @@ float terrSandWaveField(vec2 p, float tideZone) {
         const isSeamlessLook =
           !isTouchDevice &&
           !state.tabPeekActive &&
+          !state.escapeHudOpen &&
           !menuBlocked &&
           state.seamlessHoverLook &&
           !state.pointerLocked;
@@ -20418,6 +20391,7 @@ float terrSandWaveField(vec2 p, float tideZone) {
         hudEl.classList.toggle('hud-mouse-locked', mouseLocked);
         hudEl.classList.toggle('modal-open', modalOpen);
         hudEl.classList.toggle('tab-peek', state.tabPeekActive && !modalOpen);
+        hudEl.classList.toggle('escape-hud', state.escapeHudOpen && !modalOpen);
         hudEl.classList.toggle('achievements-open', showAchievements);
         mountEl.classList.toggle('seamless-look', isSeamlessLook);
         if (boomboxPillEl) {
@@ -20489,6 +20463,7 @@ float terrSandWaveField(vec2 p, float tideZone) {
         if (
           !isTouchDevice &&
           !state.tabPeekActive &&
+          !state.escapeHudOpen &&
           !state.controlsOpen &&
           !state.galleryOpen &&
           !state.scoreModalOpen &&
@@ -20515,14 +20490,6 @@ float terrSandWaveField(vec2 p, float tideZone) {
         state.boomboxPlayerExpanded = expanded && state.boomboxOn;
         boomboxPlayerHostEl.classList.toggle('expanded', state.boomboxPlayerExpanded);
         setElInert(boomboxPlayerHostEl, !state.boomboxPlayerExpanded);
-        if (boomboxPlayerToggleBtn) {
-          boomboxPlayerToggleBtn.setAttribute('aria-expanded', state.boomboxPlayerExpanded ? 'true' : 'false');
-          boomboxPlayerToggleBtn.setAttribute(
-            'aria-label',
-            state.boomboxPlayerExpanded ? 'Hide Synthwave Radio player' : 'Show Synthwave Radio player'
-          );
-          boomboxPlayerToggleBtn.textContent = state.boomboxPlayerExpanded ? 'Hide' : 'Player';
-        }
         if (state.boomboxPlayerExpanded) {
           releasePointerLock();
           syncHudPointerMode();
@@ -20632,6 +20599,10 @@ float terrSandWaveField(vec2 p, float tideZone) {
           dismissTabToolsPopup();
           markActivity();
           clearAllInputs();
+          if (state.escapeHudOpen) {
+            state.wasLockedBeforeTab = true;
+            state.escapeHudOpen = false;
+          }
           state.tabPeekActive = false;
           state.seamlessHoverLook = false;
           state.wantsPointerRelock = false;
@@ -20691,6 +20662,10 @@ float terrSandWaveField(vec2 p, float tideZone) {
         if (open) {
           markActivity();
           clearAllInputs();
+          if (state.escapeHudOpen) {
+            state.wasLockedBeforeTab = true;
+            state.escapeHudOpen = false;
+          }
           state.tabPeekActive = false;
           state.seamlessHoverLook = false;
           state.wantsPointerRelock = false;
@@ -20749,6 +20724,10 @@ float terrSandWaveField(vec2 p, float tideZone) {
           dismissTabToolsPopup();
           markActivity();
           clearAllInputs();
+          if (state.escapeHudOpen) {
+            state.wasLockedBeforeTab = true;
+            state.escapeHudOpen = false;
+          }
           state.tabPeekActive = false;
           state.seamlessHoverLook = false;
           state.wantsPointerRelock = false;
@@ -20798,6 +20777,10 @@ float terrSandWaveField(vec2 p, float tideZone) {
           dismissTabToolsPopup();
           markActivity();
           clearAllInputs();
+          if (state.escapeHudOpen) {
+            state.wasLockedBeforeTab = true;
+            state.escapeHudOpen = false;
+          }
           state.tabPeekActive = false;
           state.seamlessHoverLook = false;
           state.wantsPointerRelock = false;
@@ -21027,6 +21010,10 @@ float terrSandWaveField(vec2 p, float tideZone) {
           dismissTabToolsPopup();
           markActivity();
           clearAllInputs();
+          if (state.escapeHudOpen) {
+            state.wasLockedBeforeTab = true;
+            state.escapeHudOpen = false;
+          }
           state.tabPeekActive = false;
           state.seamlessHoverLook = false;
           state.wantsPointerRelock = false;
@@ -21067,6 +21054,10 @@ float terrSandWaveField(vec2 p, float tideZone) {
         if (nextOpen) {
           dismissTabToolsPopup();
           markActivity();
+          if (state.escapeHudOpen) {
+            state.wasLockedBeforeTab = true;
+            state.escapeHudOpen = false;
+          }
           state.seamlessHoverLook = false;
           state.wantsPointerRelock = false;
           lastHoverX = NaN;
@@ -21144,6 +21135,7 @@ float terrSandWaveField(vec2 p, float tideZone) {
         lastHoverX = NaN;
         lastHoverY = NaN;
         state.tabPeekActive = true;
+        state.escapeHudOpen = false;
         state.dockOpenedByTab = true;
         state.isDragging = false;
         markActivity();
@@ -21151,10 +21143,66 @@ float terrSandWaveField(vec2 p, float tideZone) {
         syncHudPointerMode();
       }
 
+      function setEscapeHudOpen(open, returnToGame = false) {
+        const nextOpen = Boolean(open);
+        if (nextOpen) {
+          dismissTabToolsPopup();
+          state.tabPeekActive = false;
+          state.escapeHudOpen = true;
+          escapeHudOpenedAt = performance.now();
+          state.isDragging = false;
+          state.seamlessHoverLook = false;
+          state.wantsPointerRelock = false;
+          lastHoverX = NaN;
+          lastHoverY = NaN;
+          markActivity();
+          markDockInteraction();
+          if (state.pointerLocked || document.pointerLockElement === renderer.domElement) {
+            releasePointerLock();
+          }
+          syncHudPointerMode();
+          return;
+        }
+        if (!state.escapeHudOpen) return;
+        state.escapeHudOpen = false;
+        if (settingsAnchorEl && settingsAnchorEl.contains(document.activeElement)) {
+          try {
+            document.activeElement.blur();
+          } catch {
+            // Ignore focus blur errors
+          }
+        }
+        if (returnToGame) {
+          escapeHudDismissedAt = performance.now();
+          focusCanvas();
+          if (
+            !isTouchDevice &&
+            !state.tabPeekActive &&
+            !state.controlsOpen &&
+            !state.galleryOpen &&
+            !state.scoreModalOpen &&
+            !state.tabletModalOpen &&
+            !state.mainMenuOpen &&
+            !state.achievementsOpen &&
+            !state.mobileMenuOpen &&
+            !state.boomboxPlayerExpanded
+          ) {
+            state.wasLockedBeforeTab = false;
+            state.wantsPointerRelock = true;
+            state.seamlessHoverLook = true;
+            lastHoverX = lastMouseX;
+            lastHoverY = lastMouseY;
+            requestSafePointerLock();
+          }
+        }
+        syncHudPointerMode();
+      }
+
       function endTabPeek(skipRelock = false) {
         if (!state.tabPeekActive) return;
         state.tabPeekActive = false;
         if (
+          !state.escapeHudOpen &&
           !state.controlsOpen &&
           !state.galleryOpen &&
           !state.scoreModalOpen &&
@@ -21802,6 +21850,7 @@ float terrSandWaveField(vec2 p, float tideZone) {
       let lastPointerUnlockAt = 0;
 
       function releasePointerLock() {
+        programmaticPointerUnlockUntil = performance.now() + 250;
         state.isDragging = false;
         const wasLocked = state.pointerLocked || document.pointerLockElement === renderer.domElement;
         state.pointerLocked = false;
@@ -21825,6 +21874,7 @@ float terrSandWaveField(vec2 p, float tideZone) {
       function requestSafePointerLock() {
         if (
           state.tabPeekActive ||
+          state.escapeHudOpen ||
           state.controlsOpen ||
           state.galleryOpen ||
           state.scoreModalOpen ||
@@ -21953,12 +22003,6 @@ float terrSandWaveField(vec2 p, float tideZone) {
         bindHudClick(boomboxPlayBtn, () => {
           if (!state.boomboxDiscovered) return;
           toggleBoombox();
-        });
-      }
-      if (boomboxPlayerToggleBtn) {
-        bindHudClick(boomboxPlayerToggleBtn, () => {
-          if (!state.boomboxOn) return;
-          setBoomboxPlayerExpanded(!state.boomboxPlayerExpanded);
         });
       }
       if (galleryBtn) {
@@ -22414,7 +22458,8 @@ float terrSandWaveField(vec2 p, float tideZone) {
               state.achievementsOpen ||
               state.mobileMenuOpen ||
               state.boomboxPlayerExpanded ||
-              state.tabPeekActive
+              state.tabPeekActive ||
+              state.escapeHudOpen
             ) {
               state.wantsPointerRelock = false;
               state.seamlessHoverLook = false;
@@ -22438,7 +22483,28 @@ float terrSandWaveField(vec2 p, float tideZone) {
             lastPointerUnlockAt = performance.now();
             markActivity();
             markDockInteraction();
-            syncHudPointerMode();
+            const wasProgrammatic = performance.now() < programmaticPointerUnlockUntil;
+            const hasOpenOverlay =
+              state.controlsOpen ||
+              state.galleryOpen ||
+              state.scoreModalOpen ||
+              state.tabletModalOpen ||
+              state.mainMenuOpen ||
+              state.achievementsOpen ||
+              state.mobileMenuOpen ||
+              state.boomboxPlayerExpanded ||
+              state.tabPeekActive;
+            if (
+              !wasProgrammatic &&
+              state.isGameStarted &&
+              !hasOpenOverlay &&
+              !document.hidden &&
+              document.hasFocus()
+            ) {
+              setEscapeHudOpen(true);
+            } else {
+              syncHudPointerMode();
+            }
           }
         },
         { signal: listenerSignal }
@@ -22466,6 +22532,14 @@ float terrSandWaveField(vec2 p, float tideZone) {
           // While holding Tab for HUD mouse selection, never drag-look or re-lock on canvas clicks
           if (state.tabPeekActive) {
             state.isDragging = false;
+            return;
+          }
+          // Clicking the open canvas while the Escape corner icons are up returns smoothly to the game
+          if (state.escapeHudOpen) {
+            state.isDragging = false;
+            if (e.button === 0) {
+              setEscapeHudOpen(false, true);
+            }
             return;
           }
           // Right-click immediately frees cursor from pointer lock or seamless crosshair look
@@ -22625,12 +22699,13 @@ float terrSandWaveField(vec2 p, float tideZone) {
         (e) => {
           if (!state.isGameStarted) return;
           if (performance.now() - lastTouchEndAt < 650) return;
-          if (e.button !== 0 || state.tabPeekActive) return;
+          if (e.button !== 0 || state.tabPeekActive || state.escapeHudOpen) return;
           if (photoCapturedThisPress) {
             photoCapturedThisPress = false;
             return;
           }
           if (performance.now() - lastToolSwitchAt < 140) return;
+          if (performance.now() - escapeHudDismissedAt < 400) return;
           if (performance.now() - achievementsDismissedAt < 450) return;
           focusCanvas();
           const isActuallyLocked = document.pointerLockElement === renderer.domElement;
@@ -22862,6 +22937,7 @@ float terrSandWaveField(vec2 p, float tideZone) {
           } else if (
             state.seamlessHoverLook &&
             !state.tabPeekActive &&
+            !state.escapeHudOpen &&
             !state.controlsOpen &&
             !state.galleryOpen &&
             !state.scoreModalOpen &&
@@ -23006,6 +23082,7 @@ float terrSandWaveField(vec2 p, float tideZone) {
             // Silently upgrade seamless hover-look to hardware pointer lock on the first gameplay keypress
             if (
               !state.tabPeekActive &&
+              !state.escapeHudOpen &&
               !isPointerLockedNow &&
               (state.wantsPointerRelock || state.seamlessHoverLook) &&
               e.code !== 'Escape' &&
@@ -23076,16 +23153,7 @@ float terrSandWaveField(vec2 p, float tideZone) {
             resetPlayerPosition();
           } else if (e.code === 'Escape' || e.key === 'Escape') {
             state.isDragging = false;
-            if (isPointerLockedNow || state.seamlessHoverLook) {
-              state.seamlessHoverLook = false;
-              state.wantsPointerRelock = false;
-              lastHoverX = NaN;
-              lastHoverY = NaN;
-              releasePointerLock();
-              syncHudPointerMode();
-            } else if (performance.now() - lastPointerUnlockAt < 120) {
-              // Browser natively released pointer lock on this exact Escape press; keep cursor free for HUD clicks
-            } else if (state.tabletModalOpen) {
+            if (state.tabletModalOpen) {
               setTabletModalOpen(false);
             } else if (state.scoreModalOpen) {
               setScoreModalOpen(false);
@@ -23098,8 +23166,6 @@ float terrSandWaveField(vec2 p, float tideZone) {
               } else {
                 setGalleryOpen(false);
               }
-            } else if (state.photoMode) {
-              togglePhotoMode(false);
             } else if (state.achievementsOpen) {
               setAchievementsOpen(false);
             } else if (state.controlsOpen) {
@@ -23108,6 +23174,12 @@ float terrSandWaveField(vec2 p, float tideZone) {
               setMobileMenuOpen(false);
             } else if (state.boomboxPlayerExpanded) {
               setBoomboxPlayerExpanded(false);
+            } else if (performance.now() - escapeHudOpenedAt < 180) {
+              // Browser natively released pointer lock on this exact Escape press and already opened the bottom-right icons
+            } else if (state.escapeHudOpen) {
+              setEscapeHudOpen(false, true);
+            } else {
+              setEscapeHudOpen(true);
             }
           } else if (e.code === 'KeyT' || keyLower === 't') {
             markDockInteraction();
