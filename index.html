@@ -1771,7 +1771,6 @@
         transform: translateY(6px);
       }
 
-      #hud.tab-peek .hud-tab-only,
       #hud.escape-hud #settings-anchor,
       #hud.touch-hud .hud-tab-only,
       #hud.achievements-open #settings-anchor {
@@ -1857,10 +1856,7 @@
         transition: opacity 0.22s ease, transform 0.22s cubic-bezier(0.16, 1, 0.3, 1);
       }
 
-      #tool-hotbar.visible,
-      #hud.tab-peek #tool-hotbar,
-      #tool-hotbar:hover,
-      #tool-hotbar:focus-within {
+      #hud.tab-peek #tool-hotbar {
         opacity: 1;
         transform: translate(-50%, 0);
         pointer-events: auto;
@@ -2179,9 +2175,9 @@
       /* Photo / Contemplation (Zen) Mode (smooth opacity cross-fade synced with viewfinder) */
       #hud.photo-mode .hud-top-left,
       #hud.photo-mode #score-hud,
-      #hud.photo-mode #sundial-arc-wrap,
-      #hud.photo-mode .sundial-stage-btn,
-      #hud.photo-mode #sundial-speed-btn,
+      #hud.photo-mode:not(.tab-peek) #sundial-arc-wrap,
+      #hud.photo-mode:not(.tab-peek) .sundial-stage-btn,
+      #hud.photo-mode:not(.tab-peek) #sundial-speed-btn,
       #hud.photo-mode #achievement-tray,
       #hud.photo-mode #reticle,
       #hud.photo-mode #context-prompt,
@@ -20357,7 +20353,7 @@ float terrSandWaveField(vec2 p, float tideZone) {
           !state.tabletModalOpen;
         const showCornerHud =
           state.isGameStarted &&
-          (isTouchDevice || state.tabPeekActive || state.escapeHudOpen || state.achievementsOpen) &&
+          (isTouchDevice || state.escapeHudOpen || state.achievementsOpen) &&
           !state.mainMenuOpen &&
           !state.scoreModalOpen &&
           !state.tabletModalOpen;
@@ -20418,14 +20414,19 @@ float terrSandWaveField(vec2 p, float tideZone) {
         }
         setElInert(settingsAnchorEl, !showCornerHud);
         if (toolHotbarEl) {
-          const hideHotbar = !state.isGameStarted || modalOpen || showAchievements;
-          if (hideHotbar) {
-            toolHotbarEl.classList.remove('visible');
+          const showToolHotbar = state.isGameStarted && state.tabPeekActive && !modalOpen && !showAchievements;
+          toolHotbarEl.classList.remove('visible');
+          if (!showToolHotbar && toolHotbarEl.contains(document.activeElement)) {
+            try {
+              document.activeElement.blur();
+            } catch {
+              // Ignore focus blur errors
+            }
           }
-          setElInert(toolHotbarEl, hideHotbar);
+          setElInert(toolHotbarEl, !showToolHotbar);
         }
         if (sundialArcWrapEl) {
-          setElInert(sundialArcWrapEl, !state.isGameStarted || modalOpen || state.photoMode);
+          setElInert(sundialArcWrapEl, !state.isGameStarted || modalOpen || (state.photoMode && !state.tabPeekActive));
         }
         if (achievementTrayEl) {
           achievementTrayEl.classList.toggle('open', showAchievements);
@@ -21338,7 +21339,7 @@ float terrSandWaveField(vec2 p, float tideZone) {
           mixPhotoLabelEl.textContent = state.photoMode ? 'Zen On' : 'Zen View';
         }
         if (sundialArcWrapEl) {
-          setElInert(sundialArcWrapEl, state.photoMode);
+          setElInert(sundialArcWrapEl, state.photoMode && !state.tabPeekActive);
         }
         if (state.photoMode) {
           if (state.controlsOpen) {
@@ -21400,22 +21401,12 @@ float terrSandWaveField(vec2 p, float tideZone) {
       }
 
       function showToolHotbarBriefly() {
-        if (
-          !toolHotbarEl ||
-          state.achievementsOpen ||
-          state.mainMenuOpen ||
-          state.scoreModalOpen ||
-          state.tabletModalOpen ||
-          state.galleryOpen ||
-          state.controlsOpen
-        ) {
-          return;
-        }
-        toolHotbarEl.classList.add('visible');
+        // Tools menu is visible exclusively while holding Tab (#hud.tab-peek #tool-hotbar)
         clearTimeout(toolHotbarTimer);
-        toolHotbarTimer = window.setTimeout(() => {
+        toolHotbarTimer = 0;
+        if (toolHotbarEl) {
           toolHotbarEl.classList.remove('visible');
-        }, 1850);
+        }
       }
 
       function selectToolSlot(slot, showBar = true, allowPointerLock = true) {
